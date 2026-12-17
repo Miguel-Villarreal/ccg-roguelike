@@ -192,3 +192,9 @@
   .viewgrid .card{margin:0;transform:none;cursor:default}
   .viewgrid .card:hover{transform:scale(1.08);z-index:9}
   .viewgrid .empty{color:var(--dim);font-size:22px;letter-spacing:.2em;text-transform:uppercase;margin:80px auto}
+
+  /* ---------- Guard: the health bar turns steel blue and the amount sits to its right ---------- */
+  .hp.guarded{background:#0a1420;border-color:#3d6f9e;box-shadow:0 0 10px rgba(90,170,255,.45)}
+  .hp.guarded i{background:linear-gradient(90deg,#2f6fb0,#7cc4ff)}
+  .gd{top:-9px;margin-left:6px;font-size:19px;text-shadow:0 0 8px rgba(90,170,255,.8),0 1px 0 #000}
+  .gd img{width:32px;height:32px}

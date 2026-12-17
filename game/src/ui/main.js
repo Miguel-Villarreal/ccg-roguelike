@@ -9,7 +9,8 @@ const FILES = ['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters'
 
 let data, s, sel = null, busy = false;
 let shown = null;      // while an enemy acts: the player's health and Guard as currently displayed, stepped hit by hit
-let acting = -1;       // index of the enemy whose move is being played out (its next intent stays hidden until done)
+let acting = -1;       // index of the enemy whose move is being played out
+let actingIntent = null; // that enemy's intent as it was shown, kept on screen until every hit has landed
 const params = new URLSearchParams(location.search);
 
 async function boot() {
@@ -54,7 +55,7 @@ function statusBadges(unit) {
 function figure(art, height) {
   return `<div class="fig" style="height:${height}px"><div class="refl"><img src="${art}" alt=""></div><img src="${art}" alt="" draggable="false"></div><div class="shadow"></div>`;
 }
-const hpBar = (u) => `<div class="hp"><i style="width:${(100 * u.hp) / u.maxHp}%"></i><span>${u.hp} / ${u.maxHp}</span></div>`;
+const hpBar = (u) => `<div class="hp ${u.guard ? 'guarded' : ''}"><i style="width:${(100 * u.hp) / u.maxHp}%"></i><span>${u.hp} / ${u.maxHp}</span></div>`;
 const guardBadge = (u, cls = '') => (u.guard ? `<span class="gd ${cls}"><img src="art/icon-guard.webp" alt="Guard">${u.guard}</span>` : '');
 
 function cardText(card) {
@@ -113,11 +114,11 @@ function render() {
 
   const n = s.enemies.length;
   $('#enemies').innerHTML = s.enemies.map((e, i) => {
-    const iv = e.hp > 0 && i !== acting ? C.intentView(s, e) : null;
+    const iv = i === acting ? actingIntent : e.hp > 0 ? C.intentView(s, e) : null;
     const intent = iv ? `<div class="intent ${iv.kind === 'attack' ? '' : 'buff'}"><img src="${ICON[iv.kind] || ICON.attack}" alt="${iv.kind}"><b>${iv.value}</b><span class="tip">${iv.text}</span></div>` : '';
     return `<div class="fighter enemy ${e.hp <= 0 ? 'dead' : ''}" data-i="${i}" style="left:${enemyX(i, n)}px" title="${e.name}">
       ${intent}${figure(e.def.art, e.def.height)}
-      <div class="plate">${hpBar(e)}${guardBadge(e, 'e')}${statusBadges(e)}</div></div>`;
+      <div class="plate">${hpBar(e)}${guardBadge(e)}${statusBadges(e)}</div></div>`;
   }).join('');
 
   const h = s.hand.length, mid = (h - 1) / 2;
@@ -176,6 +177,7 @@ async function endTurn() {
     // The engine resolves the whole move at once; we replay its events one hit at a time.
     shown = { hp: s.player.hp, guard: s.player.guard };
     acting = i;
+    actingIntent = s.enemies[i] && s.enemies[i].hp > 0 ? C.intentView(s, s.enemies[i]) : null;
     C.enemyStep(s);
     const events = s.events.splice(0);
     const hits = events.filter((ev) => ev.who === 'player' && (ev.t === 'damage' || ev.t === 'lose'));
@@ -189,7 +191,7 @@ async function endTurn() {
       s.events.push(ev); showEvents();
       await sleep(hits.length > 1 ? 380 : 120);
     }
-    shown = null; acting = -1;
+    shown = null; acting = -1; actingIntent = null;
     render();
   }
   await sleep(250);
