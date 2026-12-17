@@ -67,18 +67,20 @@
   .hp span{position:absolute;inset:0;font:12px/14px var(--mono);transform:skewX(14deg);text-shadow:0 0 3px #000}
   .guard{display:inline-block;margin-top:4px;font:13px var(--mono);color:#9fd3ff}
 
-  .intent{margin-bottom:8px;padding:6px 12px 6px 10px;display:flex;gap:9px;align-items:center;background:rgba(7,9,11,.82);
-    border:1px solid var(--line);border-left:3px solid var(--hurt);font-size:15px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
-  .intent.buff{border-left-color:#9fd3ff}
-  .intent b{font:600 20px var(--mono);color:var(--hurt)}
-  .intent.buff b{color:#9fd3ff}
-  .intent small{color:var(--dim);font-size:12px}
+  .intent{position:relative;margin-bottom:10px;display:flex;gap:6px;align-items:center;cursor:help;filter:drop-shadow(0 2px 6px #000) drop-shadow(0 0 10px rgba(0,0,0,.8))}
+  .intent svg{width:54px;height:54px;animation:bob 2.2s ease-in-out infinite}
+  @keyframes bob{50%{transform:translateY(-5px)}}
+  .intent b{font:600 30px var(--mono);color:#ff6b8e;text-shadow:0 0 10px rgba(255,46,99,.7),0 2px 0 #000}
+  .intent.buff b{color:#bfe2ff;text-shadow:0 0 10px rgba(120,190,255,.7),0 2px 0 #000}
+  .intent .tip{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:6px 11px;white-space:nowrap;
+    background:rgba(7,9,11,.94);border:1px solid var(--line);font-size:14px;letter-spacing:.06em;text-transform:uppercase;opacity:0;transition:opacity .12s;pointer-events:none}
+  .intent:hover .tip{opacity:1}
 
   /* ---------- implant (Vit) ---------- */
-  .implant{position:absolute;left:28px;bottom:26px;width:250px;padding:14px 16px 12px;background:linear-gradient(160deg,#0b1a1b,#081012);
+  .implant{position:absolute;left:150px;bottom:26px;width:214px;padding:14px 16px 12px;background:linear-gradient(160deg,#0b1a1b,#081012);
     border:1px solid #1d4a47;border-radius:6px 22px 6px 22px;box-shadow:0 0 28px rgba(61,242,208,.18), inset 0 0 22px rgba(61,242,208,.07);font-family:var(--mono)}
   .implant h4{margin:0 0 8px;font:600 12px var(--mono);letter-spacing:.2em;color:#5bbfb0}
-  .vitnum{font-size:46px;line-height:1;color:var(--vit);text-shadow:0 0 14px rgba(61,242,208,.7)}
+  .vitnum{font-size:42px;line-height:1;color:var(--vit);text-shadow:0 0 14px rgba(61,242,208,.7)}
   .vitnum small{font-size:20px;color:#3a8f84}
   .vitnum.over{color:var(--hurt);text-shadow:0 0 14px rgba(255,46,99,.8)}
   .pips{display:flex;gap:6px;margin:10px 0 8px}
@@ -89,7 +91,7 @@
 
   /* ---------- hand ---------- */
   .hand{position:absolute;left:0;right:0;bottom:14px;height:300px;display:flex;justify-content:center;align-items:flex-end;pointer-events:none}
-  .card{pointer-events:auto;position:relative;width:172px;height:250px;margin:0 -7px;flex:none;cursor:pointer;
+  .card{pointer-events:auto;position:relative;width:168px;height:250px;margin:0 -9px;flex:none;cursor:pointer;
     background:#0a0e10;border:1px solid #2c3d43;border-radius:9px;overflow:hidden;
     transform:translateY(var(--y,0)) rotate(var(--r,0deg));transition:transform .16s, box-shadow .16s, opacity .3s;
     box-shadow:0 10px 24px rgba(0,0,0,.7)}
@@ -106,21 +108,29 @@
   .card.over .toll{display:block}
   .card .body{position:relative;padding:2px 12px 0}
   .card .type{font-size:11px;letter-spacing:.24em;color:var(--dim);text-transform:uppercase}
-  .card h3{margin:1px 0 5px;font-size:15px;letter-spacing:.03em;white-space:nowrap;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+  .card h3{margin:1px 0 5px;font-size:14px;letter-spacing:.02em;white-space:nowrap;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
   .card p{margin:0;font-size:14px;line-height:1.25;color:#b9c8c4;letter-spacing:.01em}
   .card p b{color:#fff;font-family:var(--mono)}
   .card.attack{border-top:2px solid var(--hurt)} .card.guard{border-top:2px solid #9fd3ff} .card.surge{border-top:2px solid var(--haze)}
 
   /* ---------- right-hand controls ---------- */
-  .end{position:absolute;right:30px;bottom:92px;padding:14px 30px;font:600 19px var(--display);letter-spacing:.2em;text-transform:uppercase;
+  .end{position:absolute;right:152px;bottom:56px;padding:14px 22px;font:600 19px var(--display);letter-spacing:.2em;text-transform:uppercase;
     color:var(--text);background:rgba(13,19,22,.9);border:1px solid var(--haze);border-radius:4px 16px 4px 16px;cursor:pointer;box-shadow:0 0 20px rgba(157,255,74,.2)}
   .end:hover{background:var(--haze);color:#07100a}
-  .piles{position:absolute;right:30px;bottom:30px;display:flex;gap:18px;font:13px var(--mono);color:var(--dim)}
-  .piles b{color:var(--text)}
+  .pile{position:absolute;bottom:26px;width:92px;height:128px;cursor:help}
+  .pile i{position:absolute;inset:0;border-radius:7px;border:1px solid #3f7a76;
+    background:repeating-linear-gradient(135deg,rgba(61,242,208,.05) 0 6px,transparent 6px 12px),linear-gradient(160deg,#1b3a3c,#0c1719);box-shadow:0 2px 5px rgba(0,0,0,.8)}
+  .pile i::after{content:"";position:absolute;left:50%;top:50%;width:30px;height:42px;transform:translate(-50%,-50%);border:1.5px solid rgba(61,242,208,.55);border-radius:3px 9px 3px 9px;box-shadow:0 0 12px rgba(61,242,208,.35), inset 0 0 8px rgba(61,242,208,.2)}
+  .pile.discard i{border-color:#8a3a52;background:repeating-linear-gradient(135deg,rgba(255,46,99,.05) 0 6px,transparent 6px 12px),linear-gradient(160deg,#3a1522,#170a0f)}
+  .pile.discard i::after{border-color:rgba(255,46,99,.5);box-shadow:0 0 12px rgba(255,46,99,.3), inset 0 0 8px rgba(255,46,99,.2)}
+  .pile .n{position:absolute;right:-10px;bottom:-10px;min-width:34px;height:34px;padding:0 6px;display:grid;place-items:center;border-radius:50%;
+    font:600 16px var(--mono);background:#07090b;border:1px solid var(--vit);color:var(--vit);z-index:9}
+  .pile.discard .n{left:-10px;right:auto;border-color:var(--hurt);color:var(--hurt)}
+  .pile .lbl{position:absolute;left:0;right:0;top:-22px;text-align:center;font-size:12px;letter-spacing:.2em;color:var(--dim);text-transform:uppercase}
   .hint{position:absolute;left:0;right:0;top:66px;text-align:center;font-size:15px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
   .float{position:absolute;font:600 34px var(--mono);color:var(--hurt);text-shadow:0 0 12px #000;pointer-events:none;animation:up .9s forwards}
   @keyframes up{to{transform:translateY(-70px);opacity:0}}
-  .tag{position:absolute;right:30px;bottom:8px;font:11px var(--mono);color:#56676a}
+  .tag{position:absolute;left:50%;transform:translateX(-50%);top:92px;font:11px var(--mono);color:#56676a}
 </style>
 </head>
 <body>
@@ -149,7 +159,7 @@
   <div class="tag">style mockup · placeholder numbers</div>
 
   <div class="implant">
-    <h4>IMPLANT · VIT BALANCE</h4>
+    <h4>VIT BALANCE</h4>
     <div class="vitnum" id="vit"></div>
     <div class="pips" id="pips"></div>
     <div class="rate">OVERSPEND TOLL <b>3 HEALTH</b> PER VIT</div>
@@ -157,15 +167,16 @@
 
   <div class="hand" id="hand"></div>
   <button class="end" id="end">End turn</button>
-  <div class="piles"><span>DRAW <b>6</b></span><span>DISCARD <b>4</b></span></div>
+  <div class="pile draw" style="left:30px" title="Draw pile: 6 Mods"><i style="transform:translate(0.0px,0.0px)"></i><i style="transform:translate(-1.5px,-2.5px)"></i><i style="transform:translate(-3.0px,-5.0px)"></i><i style="transform:translate(-4.5px,-7.5px)"></i><i style="transform:translate(-6.0px,-10.0px)"></i><i style="transform:translate(-7.5px,-12.5px)"></i><span class="n">6</span><span class="lbl">Draw</span></div>
+  <div class="pile discard" style="right:30px" title="Discard pile: 4 Mods"><i style="transform:translate(0.0px,0.0px) rotate(-4deg)"></i><i style="transform:translate(1.5px,-2.5px) rotate(3deg)"></i><i style="transform:translate(3.0px,-5.0px) rotate(-2deg)"></i><i style="transform:translate(4.5px,-7.5px) rotate(5deg)"></i><span class="n">4</span><span class="lbl">Discard</span></div>
 </div>
 
 <script>
 const TOLL = 3, MAXVIT = 3;
 const S = { vit: 3, hp: 52, maxhp: 60, guard: 0, sel: null,
   enemies: [
-    { id:'hound', name:'Sump Hound', art:'art/enemy-hound.webp', hp:22, max:22, h:230, x:790, intent:{k:'buff', label:'Hardens', val:'+6', note:'Guard'}, guard:0 },
-    { id:'enf', name:'Pipe-Arm Enforcer', art:'art/enemy-enforcer.webp', hp:38, max:38, h:370, x:1190, intent:{k:'atk', label:'Strikes you for', val:'9', note:''}, guard:0 },
+    { id:'hound', name:'Sump Hound', art:'art/enemy-hound.webp', hp:22, max:22, h:230, x:790, intent:{k:'buff', val:'6', tip:'Will gain 6 Guard'}, guard:0 },
+    { id:'enf', name:'Pipe-Arm Enforcer', art:'art/enemy-enforcer.webp', hp:38, max:38, h:370, x:1190, intent:{k:'atk', val:'9', tip:'Will attack you for 9 damage'}, guard:0 },
   ],
   hand: [
     { n:'Knuckle Bloom', t:'attack', c:1, art:'art/mod-knuckle.jpg', d:6, txt:'Deal <b>6</b> damage.' },
@@ -175,6 +186,13 @@ const S = { vit: 3, hp: 52, maxhp: 60, guard: 0, sel: null,
     { n:'Unhinge', t:'attack', c:3, art:'art/mod-unhinge.jpg', d:9, all:true, txt:'Deal <b>9</b> damage to every enemy.' },
   ] };
 
+const ICON = {
+  atk:`<svg viewBox="0 0 48 48"><defs><linearGradient id="ga" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd0da"/><stop offset="1" stop-color="#ff2e63"/></linearGradient></defs>
+    <path d="M6 42 L30 8 L42 4 L38 17 L14 46 Z" fill="url(#ga)" stroke="#3a0613" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M4 30 L18 44 M9 26 L22 39" stroke="#ff2e63" stroke-width="4" stroke-linecap="round"/><path d="M30 8 L38 17" stroke="#3a0613" stroke-width="2"/></svg>`,
+  buff:`<svg viewBox="0 0 48 48"><defs><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6f4ff"/><stop offset="1" stop-color="#4f9fe0"/></linearGradient></defs>
+    <path d="M24 4 L42 10 V24 C42 34 34 41 24 45 C14 41 6 34 6 24 V10 Z" fill="url(#gb)" stroke="#0b2238" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M24 10 V39 M12 20 H36" stroke="#0b2238" stroke-width="2.5" opacity=".55"/></svg>`};
 const $ = q => document.querySelector(q);
 function toll(c){ return Math.max(0, c.c - Math.max(0, S.vit)) * TOLL; }
 
@@ -187,7 +205,7 @@ function render(){
   $('#wguard').textContent = S.guard ? `GUARD ${S.guard}` : '';
   $('#enemies').innerHTML = S.enemies.map((e,i)=>`
     <div class="fighter enemy ${e.hp<=0?'dead':''} ${S.sel!==null&&e.hp>0?'target':''}" data-i="${i}" style="left:${e.x}px">
-      <div class="intent ${e.intent.k==='buff'?'buff':''}">${e.intent.label} <b>${e.intent.val}</b> <small>${e.intent.note}</small></div>
+      <div class="intent ${e.intent.k==='buff'?'buff':''}">${ICON[e.intent.k]}<b>${e.intent.val}</b><span class="tip">${e.intent.tip}</span></div>
       <div class="fig" style="height:${e.h}px"><div class="refl"><img src="${e.art}" alt=""></div><img src="${e.art}" alt=""></div><div class="shadow"></div>
       <div class="plate"><div class="name">${e.name}</div>
         <div class="hp"><i style="width:${100*Math.max(0,e.hp)/e.max}%"></i><span>${Math.max(0,e.hp)} / ${e.max}</span></div></div>
