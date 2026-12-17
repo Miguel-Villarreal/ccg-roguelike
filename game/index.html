@@ -6,6 +6,7 @@
 <title>Deckbuilder prototype</title>
 <meta name="claude:search" content="A playable prototype of a single turn-based card fight from a dark dystopian deckbuilding roguelike. Play cards by clicking or dragging them onto the hero or the enemies, watch a pulse monitor for remaining energy, and overspend energy at the cost of health. Dark neon body-horror look, side-view battle in a slum street.">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="workshop.css">
 </head>
 <body>
 <div id="stage">
@@ -17,6 +18,7 @@
   <div class="top">
     <span class="zone"><b>The Ick</b></span>
     <span class="sp"></span>
+    <button class="toolbtn" id="openworkshop" title="Open the Workshop to edit Mods, enemies, fights and rules (W)">Workshop</button>
     <span class="chip" title="Health"><img src="art/icon-health.webp" alt="Health"><b class="mono" id="tophp"></b></span>
     <span class="chip" title="Gal"><img src="art/icon-gal.webp" alt="Gal"><b class="mono">0</b></span>
   </div>
@@ -38,6 +40,7 @@
 
   <div class="over-screen" id="over"><div><h2 id="overtitle"></h2><button class="end" id="again">Fight again</button></div></div>
 </div>
+<div id="workshop"></div>
 <script type="module" src="src/ui/main.js"></script>
 </body>
 </html>

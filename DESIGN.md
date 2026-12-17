@@ -89,6 +89,27 @@ An editor page inside the game, with no code needed:
 - When a new mechanic cannot be expressed with the existing blocks, a thread adds a new block in code once; it then appears in the dropdowns.
 - The toolset must grow with every new mechanic or overhaul.
 
+### 3.1 The Workshop, version 1 — Built (2026-12-17)
+Open it from the game with the **Workshop** button in the top bar (or the W key, or `?workshop` in the address).
+- Tabs: Mods, Enemies, Fights, Statuses, Character, Keywords, Rules. Each list item has a form; an amber dot marks items changed from the original.
+- Mods: name, type, Vit cost, aim, picture, available toggle, a list of effects from dropdowns (deal damage, gain Guard, apply a status, gain Vit, lose health, draw), optional custom text, and a live card preview.
+- Enemies: health, size, picture, moves (each a list of effects plus the intent icon shown), and how the next move is picked (fixed order or weighted chances with a repeat limit).
+- Fights: one to three enemies and a background. Character: health, size, picture, starting deck counts. Rules: Vit per turn, hand size, carry-over, Guard expiry, Overspend on/off, toll and lethality.
+- New, Duplicate, Delete (blocked while something still uses the item) and Restore original.
+- **Playtest** closes the Workshop and starts the chosen fight with the edited content. A red bar lists problems in plain language and blocks Playtest until they are fixed (`validate()` in `content.js`).
+- Not in version 1: passive items (they do not exist in the engine yet), conditions on effects, uploading new pictures (the picture field offers the images already in `game/art/`; new art is added by a thread).
+
+### 3.2 Where Workshop edits live, and how they reach the repo
+- The shipped files in `game/data/` are never changed by the Workshop. Edits are saved separately as an overlay and laid over the shipped content at start-up (`applyEdits()` in `content.js`).
+- On the shared page, edits are saved in the page's own database: collections `cards`, `enemies`, `encounters`, `statuses`, `characters` (one document per edited item, id = item id, body = the whole item, or `{ "_deleted": true }` for a removed shipped item) and `config` (documents `rules` and `keywords`, the latter as `{ words: {...} }`). They persist across reloads and devices. The Workshop shows "All changes saved".
+- Anywhere else (a local server), edits are saved in that browser only (localStorage key `ccg-workshop-edits`). The Workshop shows "Saved in this browser only".
+- **Making edits permanent (a thread does this when Miguel asks, for example "save my Workshop edits to the repo"):**
+  1. Read every collection above from the shared page's database (`db_list` with the page's slug from project memory) and write them into one JSON file shaped `{ cards: {id: body}, ..., config: { rules, keywords } }`.
+  2. In `game/`: `node tools/apply-edits.mjs edits.json --check`, then without `--check`. It refuses to write content that fails validation.
+  3. `node tests/sim.js`, commit, push, and update the shared page's `data/*.json` files.
+  4. Only after the page serves the new data, delete the overlay documents from the database, so the dots clear and "Restore original" means the new baseline. Report the win-rate changes from the tests to Miguel.
+- Adding a mechanic: add the effect or status kind in `combat.js`, add one line to the matching option list at the top of `editor.js`, extend `validate()` if it can be set wrongly, and add a rule check in `tests/sim.js`.
+
 ## 4. Technical setup and conventions
 - **Prototype first**, playable in the browser, plain web files, no compile step and no dependencies to install. Decision on Steam/PC port comes at the end.
 - **Code home:** private GitHub repo `Miguel-Villarreal/ccg-roguelike`, saved to the project so new threads start with it. Keep any local working copy outside Google Drive synced folders, since Drive sync can corrupt git folders.
@@ -101,11 +122,15 @@ CLAUDE.md            tells Claude threads to read DESIGN.md first
 docs/references/     Miguel's style reference images
 mockups/combat/      the approved static style mockup (kept for reference)
 game/                the actual game
-  index.html, style.css
+  index.html, style.css, workshop.css
   data/              ALL content and tunable numbers, as JSON (see 4.3)
   art/               images used by the game
   src/engine/combat.js   the rules engine: pure logic, no screen code, seeded randomness
+  src/engine/content.js  shared content helpers: lay Workshop edits over shipped data, validate content
   src/ui/main.js         the combat screen: draws engine state, sends player actions to it
+  src/ui/editor.js       the Workshop (the no-code tweaking toolset), see section 3.1
+  src/ui/storage.js      where Workshop edits are saved (page database, or the browser), see 3.2
+  tools/apply-edits.mjs  copies saved Workshop edits into data/*.json (see 3.2)
   tests/sim.js           rule checks plus automated fights, run with Node
 ```
 
@@ -126,17 +151,19 @@ game/                the actual game
 - **Balance testing (later):** grow `tests/sim.js` into the full run simulator with varied player styles. How much balancing is conversational versus manual is still to be discussed with Miguel.
 
 ## 5. Current tasks and objectives
-Done so far: foundations, art route, UI baseline, and a first playable single fight (engine, data files, combat screen, checks).
+Done so far: foundations, art route, UI baseline, a first playable single fight (engine, data files, combat screen, checks), and the Workshop version 1 (section 3.1).
 
 Next, in order:
-1. Miguel plays the first fight and gives feedback on feel and rules.
-2. Tweaking toolset, first version: an in-game editor for `game/data/*.json` (Mods, enemies, encounters, statuses, keywords, rules), with a "playtest this fight" button. Needs a decision on how edits get saved back to the repo.
+1. Miguel tries the Workshop and gives feedback. Saving to the shared page's database has not been confirmed by a real session yet: check with `db_list` after his first edits.
+2. Workshop follow-ups as mechanics arrive: passive items tab, conditions on effects, a way to add pictures.
 3. Fill out content to the agreed starting amounts (about 25 Mods, 6 enemies, 2 elites, 1 boss, 8 passive items, 6 statuses), with art for each. Painted icons are still needed for enemy intents other than attack and guard, and for status badges (currently small text pills).
 4. The run layer: branching map of the Ick, Gal rewards (buy one Mod or keep the Gal), shops, rest stops, events, boss.
 5. Full run simulator and balance reports.
 Still open: card upgrades, card removal, names for passive items and for Overspend, game title.
 
 ## 6. Changelog
+- **2026-12-17** — Workshop version 1 built: in-game no-code editor for Mods, enemies, fights, statuses, character, keywords and rules, with validation, card preview and Playtest. Edits are saved as an overlay (page database or browser) and copied into the repo with `tools/apply-edits.mjs`.
+- **2026-12-17** — Game: enemy multi-hit moves play hit by hit; Guard shown as a blue health bar with its amount beside it.
 - **2026-12-17** — Game: self Mods can be dropped on any fighter; draw and discard piles are clickable and open a viewer (draw pile order hidden).
 - **2026-12-17** — First playable fight built in `game/`: data-driven rules engine, combat screen wired to it, rule checks and automated fights. Input by click or drag. Repo layout and conventions documented in section 4.
 - **2026-12-17** — Mockup: Vit orb replaced by a pulse monitor; coloured keywords with hover tooltips added (Guard).

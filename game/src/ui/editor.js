@@ -1,0 +1,386 @@
+// The Workshop: the no-code editor for all game content.
+// It edits the same content object the game runs on, and saves each changed item through storage.js.
+// Forms are generated from the content itself, so a new field or effect type added to the engine
+// only needs one line in the option lists below to become editable here.
+import { validate } from '../engine/content.js';
+import * as store from './storage.js';
+
+// ---------- option lists (the dropdowns) ----------
+const EFFECTS = [['damage', 'Deal damage'], ['guard', 'Gain Guard'], ['status', 'Apply a status'], ['vit', 'Gain Vit'], ['lose_health', 'Lose health'], ['draw', 'Draw Mods']];
+const CARD_TYPES = [['attack', 'Attack'], ['guard', 'Guard'], ['utility', 'Utility']];
+const CARD_TARGETS = [['enemy', 'One enemy (player picks)'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
+const CARD_EFF_TARGETS = [['', 'Automatic'], ['chosen', 'The picked enemy'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
+const ENEMY_EFF_TARGETS = [['', 'Automatic'], ['player', 'The Ward'], ['self', 'Itself']];
+const INTENTS = [['attack', 'Attack icon'], ['guard', 'Guard icon']];
+const STATUS_KINDS = [['attack_add', 'Adds damage to its attacks (per stack)'], ['attack_dealt_mult', 'Multiplies damage it deals'], ['attack_taken_mult', 'Multiplies damage it takes'], ['turn_start_damage', 'Loses health at the start of its turn (per stack)']];
+const DECAYS = [['per_turn', 'Drops by 1 each turn'], ['none', 'Never wears off']];
+const PATTERNS = [['sequence', 'Fixed order, repeating'], ['weighted', 'Random, by chance']];
+
+const TABS = [['cards', 'Mods'], ['enemies', 'Enemies'], ['encounters', 'Fights'], ['statuses', 'Statuses'], ['characters', 'Character'], ['keywords', 'Keywords'], ['rules', 'Rules']];
+const LIST_TABS = ['cards', 'enemies', 'encounters', 'statuses', 'characters'];
+
+let ctx = null;          // { data, shipped, canSave, cardPreview(card), close(encounterId|null) }
+let root = null;
+let tab = 'cards';
+let cur = {};            // selected item id per tab
+let kwRows = [];         // keywords edited as rows
+let saveTimers = new Map();
+let pending = 0, saveError = '';
+let playFight = '';
+
+// ---------- small helpers ----------
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const getPath = (o, path) => path.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o);
+function setPath(o, path, value) {
+  const keys = path.split('.'), last = keys.pop();
+  const target = keys.reduce((x, k) => (x[k] ??= {}), o);
+  if (value === undefined) delete target[last]; else target[last] = value;
+}
+const slug = (name) => (name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'item');
+function freshId(list, name) {
+  const base = slug(name);
+  let id = base, n = 2;
+  while (list.some((x) => x.id === id)) id = `${base}_${n++}`;
+  return id;
+}
+const item = () => (LIST_TABS.includes(tab) ? ctx.data[tab].find((x) => x.id === cur[tab]) : tab === 'rules' ? ctx.data.rules : null);
+const shippedItem = (t, id) => ctx.shipped[t].find((x) => x.id === id);
+const isEdited = (t, it) => { const sh = shippedItem(t, it.id); return !sh || !same(sh, it); };
+const artList = () => [...new Set(['cards', 'enemies', 'characters', 'encounters'].flatMap((t) => ctx.data[t].map((x) => x.art || x.background)).filter(Boolean))].sort();
+
+// ---------- field builders ----------
+function field(label, path, type, { options, rebuild = false, hint = '', min = 0, step = 1, width = '' } = {}) {
+  const it = item(), v = getPath(it, path);
+  const attrs = `data-path="${path}" data-t="${type}" ${rebuild ? 'data-rebuild="1"' : ''}`;
+  let input;
+  if (type === 'bool') input = `<span class="sw"><input type="checkbox" ${attrs} ${v ? 'checked' : ''}><i></i></span>`;
+  else if (type === 'select' || type === 'opt') input = `<select ${attrs}>${options.map(([val, text]) => `<option value="${esc(val)}" ${String(v ?? '') === String(val) ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select>`;
+  else if (type === 'int' || type === 'num') input = `<input type="number" ${attrs} value="${esc(v ?? '')}" min="${min}" step="${type === 'int' ? 1 : step}">`;
+  else if (type === 'art') input = `<input type="text" ${attrs} value="${esc(v)}" list="ws-art">`;
+  else if (type === 'area') input = `<textarea ${attrs} rows="2">${esc(v)}</textarea>`;
+  else input = `<input type="text" ${attrs} value="${esc(v)}">`;
+  return `<label class="f ${type} ${width}"><span>${esc(label)}</span>${input}${hint ? `<em>${esc(hint)}</em>` : ''}</label>`;
+}
+
+function effectRows(path, forEnemy) {
+  const list = getPath(item(), path) || [];
+  const statuses = ctx.data.statuses.map((s) => [s.id, s.name]);
+  const rows = list.map((eff, i) => {
+    const p = `${path}.${i}`;
+    return `<div class="row eff">
+      ${field('Does', `${p}.do`, 'select', { options: EFFECTS, rebuild: true })}
+      ${eff.do === 'status' ? field('Status', `${p}.status`, 'select', { options: statuses }) : ''}
+      ${field('Amount', `${p}.amount`, 'int', { width: 'narrow' })}
+      ${eff.do === 'damage' ? field('Hits', `${p}.times`, 'int', { width: 'narrow', min: 1 }) : ''}
+      ${field('On whom', `${p}.target`, 'opt', { options: forEnemy ? ENEMY_EFF_TARGETS : CARD_EFF_TARGETS })}
+      <span class="rowbtns"><button data-act="up" data-path="${path}" data-idx="${i}" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-act="rm" data-path="${path}" data-idx="${i}" title="Remove">✕</button></span>
+    </div>`;
+  }).join('');
+  return `<div class="rows">${rows}</div><button class="add" data-act="push" data-path="${path}" data-val='{"do":"damage","amount":5}'>+ Add effect</button>`;
+}
+
+// ---------- forms, one per tab ----------
+function formCards() {
+  return `<div class="grid">
+      ${field('Name', 'name', 'text', { width: 'wide' })}
+      ${field('Type', 'type', 'select', { options: CARD_TYPES })}
+      ${field('Vit cost', 'cost', 'int', { width: 'narrow' })}
+      ${field('Aimed at', 'target', 'select', { options: CARD_TARGETS })}
+      ${field('Picture', 'art', 'art', { width: 'wide' })}
+      ${field('Available', 'enabled', 'bool', { hint: 'Off keeps it out of rewards once runs exist.' })}
+    </div>
+    <h4>What it does, in order</h4>${effectRows('effects', false)}
+    <h4>Card text</h4>
+    <div class="grid">${field('Custom text (leave empty to write it automatically)', 'text', 'area', { width: 'full' })}</div>`;
+}
+
+function formEnemies() {
+  const e = item(), moveOpts = e.moves.map((m) => [m.id, m.name]);
+  const moves = e.moves.map((m, i) => `<div class="block">
+      <div class="grid">
+        ${field('Move name', `moves.${i}.name`, 'text')}
+        ${field('Shown to the player as', `moves.${i}.intent`, 'select', { options: INTENTS })}
+        <span class="rowbtns"><button data-act="rmmove" data-idx="${i}" ${e.moves.length === 1 ? 'disabled' : ''}>Remove move</button></span>
+      </div>${effectRows(`moves.${i}.effects`, true)}</div>`).join('');
+  let pattern;
+  if (e.pattern.type === 'sequence') {
+    pattern = `<div class="rows">${(e.pattern.order || []).map((id, i) => `<div class="row">
+        ${field(`Turn ${i + 1}`, `pattern.order.${i}`, 'select', { options: moveOpts })}
+        <span class="rowbtns"><button data-act="up" data-path="pattern.order" data-idx="${i}" ${i === 0 ? 'disabled' : ''}>↑</button><button data-act="rm" data-path="pattern.order" data-idx="${i}">✕</button></span></div>`).join('')}</div>
+      <button class="add" data-act="push" data-path="pattern.order" data-val='${JSON.stringify(e.moves[0].id)}'>+ Add a turn</button>`;
+  } else {
+    pattern = `<div class="grid">${e.moves.map((m) => field(`Chance: ${m.name}`, `pattern.weights.${m.id}`, 'int', { width: 'narrow' })).join('')}
+      ${field('Most times in a row', 'pattern.maxRepeat', 'int', { width: 'narrow', min: 1 })}</div>
+      <p class="note">Chances are relative: a move with 3 is picked three times as often as a move with 1.</p>`;
+  }
+  return `<div class="grid">
+      ${field('Name', 'name', 'text', { width: 'wide' })}
+      ${field('Health', 'health', 'int', { width: 'narrow', min: 1 })}
+      ${field('Size on screen', 'height', 'int', { width: 'narrow', min: 40 })}
+      ${field('Picture', 'art', 'art', { width: 'wide' })}
+    </div>
+    <h4>Moves</h4>${moves}<button class="add" data-act="addmove">+ Add move</button>
+    <h4>How it picks its next move</h4>
+    <div class="grid">${field('Pattern', 'pattern.type', 'select', { options: PATTERNS, rebuild: true })}</div>${pattern}`;
+}
+
+function formEncounters() {
+  const f = item(), opts = ctx.data.enemies.map((e) => [e.id, e.name]);
+  return `<div class="grid">${field('Name', 'name', 'text', { width: 'wide' })}${field('Background', 'background', 'art', { width: 'wide' })}</div>
+    <h4>Enemies, left to right (one to three)</h4>
+    <div class="rows">${f.enemies.map((id, i) => `<div class="row">${field(`Enemy ${i + 1}`, `enemies.${i}`, 'select', { options: opts })}
+      <span class="rowbtns"><button data-act="rm" data-path="enemies" data-idx="${i}" ${f.enemies.length === 1 ? 'disabled' : ''}>✕</button></span></div>`).join('')}</div>
+    <button class="add" data-act="push" data-path="enemies" data-val='${JSON.stringify(opts[0] ? opts[0][0] : '')}' ${f.enemies.length >= 3 ? 'disabled' : ''}>+ Add enemy</button>`;
+}
+
+function formStatuses() {
+  return `<div class="grid">
+      ${field('Name (also the keyword on cards)', 'name', 'text', { width: 'wide' })}
+      ${field('What it does', 'kind', 'select', { options: STATUS_KINDS, width: 'wide' })}
+      ${field('Strength', 'value', 'num', { width: 'narrow', step: 0.05 })}
+      ${field('Over time', 'decay', 'select', { options: DECAYS })}
+      ${field('Good for whoever has it', 'good', 'bool')}
+      ${field('Explanation shown in tooltips', 'description', 'area', { width: 'full' })}
+    </div>
+    <p class="note">Strength is the amount per stack for the "adds" and "loses health" kinds, and the multiplier for the "multiplies" kinds (1.5 means 50% more, 0.75 means 25% less).</p>`;
+}
+
+function formCharacters() {
+  const ch = item();
+  const rows = ctx.data.cards.map((c) => {
+    const n = ch.deck.filter((id) => id === c.id).length;
+    return `<div class="row deck ${n ? '' : 'zero'}"><b>${esc(c.name)}</b><span class="tag">${c.cost} Vit · ${esc(c.type)}</span>
+      <span class="rowbtns"><button data-act="deck-" data-id="${c.id}" ${n ? '' : 'disabled'}>−</button><strong>${n}</strong><button data-act="deck+" data-id="${c.id}">+</button></span></div>`;
+  }).join('');
+  return `<div class="grid">
+      ${field('Name', 'name', 'text', { width: 'wide' })}
+      ${field('Starting health', 'health', 'int', { width: 'narrow', min: 1 })}
+      ${field('Size on screen', 'height', 'int', { width: 'narrow', min: 40 })}
+      ${field('Picture', 'art', 'art', { width: 'wide' })}
+    </div>
+    <h4>Starting deck · ${ch.deck.length} Mods</h4><div class="rows">${rows}</div>`;
+}
+
+function formKeywords() {
+  return `<p class="note">Words explained in a tooltip when they appear on a Mod. Statuses explain themselves and do not need an entry here.</p>
+    <div class="rows">${kwRows.map((r, i) => `<div class="row kw">
+      <label class="f text"><span>Word</span><input type="text" data-kw="${i}" data-k="w" value="${esc(r.w)}"></label>
+      <label class="f area full"><span>Explanation</span><textarea rows="2" data-kw="${i}" data-k="t">${esc(r.t)}</textarea></label>
+      <span class="rowbtns"><button data-act="kwrm" data-idx="${i}">✕</button></span></div>`).join('')}</div>
+    <button class="add" data-act="kwadd">+ Add keyword</button>`;
+}
+
+function formRules() {
+  return `<h4>Each turn</h4><div class="grid">
+      ${field('Vit per turn', 'vitPerTurn', 'int', { width: 'narrow' })}
+      ${field('Mods drawn per turn', 'handSize', 'int', { width: 'narrow', min: 1 })}
+      ${field('Unspent Vit carries over', 'carryOverVit', 'bool')}
+      ${field('Guard expires at the start of the owner\'s next turn', 'guardExpires', 'bool')}
+    </div>
+    <h4>Overspending</h4><div class="grid">
+      ${field('Overspending allowed', 'overspend.enabled', 'bool')}
+      ${field('Health lost per Vit over', 'overspend.healthPerVit', 'int', { width: 'narrow' })}
+      ${field('Overspending can kill you', 'overspend.canKill', 'bool')}
+    </div>`;
+}
+
+const FORMS = { cards: formCards, enemies: formEnemies, encounters: formEncounters, statuses: formStatuses, characters: formCharacters, keywords: formKeywords, rules: formRules };
+const BLANK = {
+  cards: () => ({ name: 'New Mod', type: 'attack', cost: 1, target: 'enemy', art: ctx.data.cards[0]?.art || '', enabled: true, effects: [{ do: 'damage', amount: 5 }] }),
+  enemies: () => ({ name: 'New enemy', art: ctx.data.enemies[0]?.art || '', height: 200, health: 20, moves: [{ id: 'hit', name: 'Hit', intent: 'attack', effects: [{ do: 'damage', amount: 5 }] }], pattern: { type: 'sequence', order: ['hit'] } }),
+  encounters: () => ({ name: 'New fight', background: ctx.data.encounters[0]?.background || '', enemies: [ctx.data.enemies[0]?.id].filter(Boolean) }),
+  statuses: () => ({ name: 'New status', kind: 'attack_add', value: 1, decay: 'none', good: true, description: '' }),
+};
+
+// ---------- drawing ----------
+function listHTML() {
+  if (!LIST_TABS.includes(tab)) return '';
+  const rows = ctx.data[tab].map((it) => {
+    const tag = tab === 'cards' ? `${it.cost} · ${it.type}` : tab === 'enemies' ? `${it.health} hp` : tab === 'encounters' ? `${it.enemies.length} enemies` : '';
+    return `<button class="li ${it.id === cur[tab] ? 'on' : ''} ${it.enabled === false ? 'off' : ''}" data-act="select" data-id="${it.id}">
+      <b>${esc(it.name)}</b><span class="tag">${esc(tag)}</span>${isEdited(tab, it) ? '<i class="dot" title="Changed from the original"></i>' : ''}</button>`;
+  }).join('');
+  return `<aside class="list">${BLANK[tab] ? '<button class="add" data-act="new">+ New</button>' : ''}${rows}</aside>`;
+}
+
+function headerHTML() {
+  const it = item();
+  if (!LIST_TABS.includes(tab) || !it) return '';
+  const sh = shippedItem(tab, it.id);
+  const canDelete = tab !== 'characters';
+  return `<div class="itemhead"><h3>${esc(it.name)}</h3><code>${esc(it.id)}</code><span class="sp"></span>
+    ${sh && isEdited(tab, it) ? '<button data-act="restore">Restore original</button>' : ''}
+    ${BLANK[tab] ? '<button data-act="dup">Duplicate</button>' : ''}
+    ${canDelete ? '<button class="danger" data-act="del">Delete</button>' : ''}</div>`;
+}
+
+function statusText() {
+  if (!ctx.canSave) return '<span class="st bad">Saving is off: your earlier edits could not be loaded. Reload the page.</span>';
+  if (saveError) return `<span class="st bad">Could not save: ${esc(saveError)}</span>`;
+  if (pending || saveTimers.size) return '<span class="st">Saving…</span>';
+  return `<span class="st ok">${store.getMode() === 'cloud' ? 'All changes saved' : 'Saved in this browser only'}</span>`;
+}
+
+function draw() {
+  const problems = validate(ctx.data);
+  if (!ctx.data.encounters.some((f) => f.id === playFight)) playFight = ctx.data.encounters[0]?.id || '';
+  root.innerHTML = `
+    <header>
+      <h2>Workshop</h2>
+      <nav>${TABS.map(([id, label]) => `<button class="${id === tab ? 'on' : ''}" data-act="tab" data-id="${id}">${label}</button>`).join('')}</nav>
+      <span class="sp"></span><span id="ws-status">${statusText()}</span>
+      <select id="ws-fight" title="Fight to playtest">${ctx.data.encounters.map((f) => `<option value="${f.id}" ${f.id === playFight ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>
+      <button class="primary" data-act="playtest" ${problems.length ? 'disabled' : ''}>Playtest</button>
+      <button data-act="close" title="Back to the game">Close</button>
+    </header>
+    <div id="ws-problems" class="problems ${problems.length ? 'show' : ''}">${problemsHTML(problems)}</div>
+    <main>${listHTML()}
+      <section class="form">${headerHTML()}<div id="ws-form">${item() || tab === 'keywords' ? FORMS[tab]() : '<p class="note">Nothing here yet.</p>'}</div></section>
+      ${tab === 'cards' && item() ? '<aside class="preview"><h4>Preview</h4><div id="ws-preview"></div></aside>' : ''}
+    </main>
+    <datalist id="ws-art">${artList().map((a) => `<option value="${esc(a)}">`).join('')}</datalist>`;
+  refreshPreview();
+}
+const problemsHTML = (p) => (p.length ? `<b>Fix these before playtesting:</b><ul>${p.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+
+function refreshPreview() {
+  const box = root.querySelector('#ws-preview');
+  if (box && item()) { try { box.innerHTML = ctx.cardPreview(item()); } catch { box.innerHTML = '<p class="note">Preview unavailable until the problems above are fixed.</p>'; } }
+}
+// Light refresh after typing: everything except the form the cursor is in.
+function refreshAround() {
+  const problems = validate(ctx.data);
+  const pb = root.querySelector('#ws-problems');
+  pb.className = `problems ${problems.length ? 'show' : ''}`; pb.innerHTML = problemsHTML(problems);
+  root.querySelector('[data-act="playtest"]').disabled = problems.length > 0;
+  root.querySelector('#ws-status').innerHTML = statusText();
+  const it = item();
+  if (it && LIST_TABS.includes(tab)) {
+    const row = root.querySelector(`.li[data-id="${it.id}"]`);
+    if (row) {
+      row.querySelector('b').textContent = it.name;
+      const dot = row.querySelector('.dot'), edited = isEdited(tab, it);
+      if (edited && !dot) row.insertAdjacentHTML('beforeend', '<i class="dot" title="Changed from the original"></i>');
+      else if (!edited && dot) dot.remove();
+    }
+    const h = root.querySelector('.itemhead h3'); if (h) h.textContent = it.name;
+  }
+  refreshPreview();
+}
+
+// ---------- saving ----------
+function scheduleSave(t = tab, id = cur[tab]) {
+  if (!ctx.canSave) return;
+  const key = `${t}/${id || ''}`;
+  clearTimeout(saveTimers.get(key));
+  saveTimers.set(key, setTimeout(() => { saveTimers.delete(key); saveNow(t, id); }, 500));
+  const st = root.querySelector('#ws-status'); if (st) st.innerHTML = statusText();
+}
+function saveNow(t, id) {
+  let job;
+  if (t === 'rules') job = store.save('config', 'rules', same(ctx.data.rules, ctx.shipped.rules) ? null : ctx.data.rules);
+  else if (t === 'keywords') job = store.save('config', 'keywords', same(ctx.data.keywords, ctx.shipped.keywords) ? null : { words: ctx.data.keywords });
+  else {
+    const it = ctx.data[t].find((x) => x.id === id), sh = shippedItem(t, id);
+    if (!it) job = store.save(t, id, sh ? { _deleted: true } : null);
+    else job = store.save(t, id, sh && same(sh, it) ? null : it);
+  }
+  pending++;
+  job.then(() => { saveError = ''; }, (e) => { saveError = (e && e.message) || 'the page storage refused the change'; })
+    .finally(() => { pending--; const st = root && root.querySelector('#ws-status'); if (st) st.innerHTML = statusText(); });
+}
+function flushSaves() {
+  for (const [key, timer] of saveTimers) { clearTimeout(timer); const [t, id] = key.split('/'); saveNow(t, id); }
+  saveTimers.clear();
+}
+
+// ---------- reacting to edits ----------
+function normaliseEffect(eff) {
+  if (eff.do !== 'status') delete eff.status; else if (!eff.status) eff.status = ctx.data.statuses[0]?.id;
+  if (eff.do !== 'damage') delete eff.times;
+}
+function onField(el) {
+  if (el.id === 'ws-fight') { playFight = el.value; return; }
+  if (el.dataset.kw !== undefined) {
+    kwRows[+el.dataset.kw][el.dataset.k] = el.value;
+    ctx.data.keywords = Object.fromEntries(kwRows.filter((r) => r.w.trim()).map((r) => [r.w.trim(), r.t]));
+    scheduleSave('keywords', ''); refreshAround(); return;
+  }
+  const path = el.dataset.path; if (!path) return;
+  const it = item(), t = el.dataset.t;
+  let v;
+  if (t === 'bool') v = el.checked;
+  else if (t === 'int') v = el.value === '' ? 0 : Math.round(Number(el.value));
+  else if (t === 'num') v = el.value === '' ? 0 : Number(el.value);
+  else if (t === 'opt') v = el.value === '' ? undefined : el.value;
+  else v = el.value;
+  if (path === 'text' && v === '') v = undefined;
+  if (path.endsWith('.times') && v <= 1) v = undefined;
+  setPath(it, path, v);
+  if (path.endsWith('.do')) normaliseEffect(getPath(it, path.slice(0, -3)));
+  if (path === 'pattern.type') {
+    if (v === 'sequence') it.pattern = { type: 'sequence', order: it.moves.map((m) => m.id) };
+    else it.pattern = { type: 'weighted', weights: Object.fromEntries(it.moves.map((m) => [m.id, 1])), maxRepeat: 2 };
+  }
+  scheduleSave();
+  if (el.dataset.rebuild) draw(); else refreshAround();
+}
+
+function onAction(el) {
+  const act = el.dataset.act, it = item();
+  if (act === 'tab') { tab = el.dataset.id; if (LIST_TABS.includes(tab) && !ctx.data[tab].some((x) => x.id === cur[tab])) cur[tab] = ctx.data[tab][0]?.id; }
+  else if (act === 'select') cur[tab] = el.dataset.id;
+  else if (act === 'new' || act === 'dup') {
+    const body = act === 'new' ? BLANK[tab]() : { ...clone(it), name: `${it.name} copy` };
+    body.id = freshId(ctx.data[tab], body.name);
+    ctx.data[tab].push(body); cur[tab] = body.id; scheduleSave();
+  } else if (act === 'del') {
+    const users = tab === 'cards' ? ctx.data.characters.filter((c) => c.deck.includes(it.id)).map((c) => `${c.name}'s starting deck`)
+      : tab === 'enemies' ? ctx.data.encounters.filter((f) => f.enemies.includes(it.id)).map((f) => `the fight "${f.name}"`)
+      : tab === 'statuses' ? [...ctx.data.cards, ...ctx.data.enemies.flatMap((e) => e.moves)].filter((x) => x.effects.some((e) => e.status === it.id)).map((x) => `"${x.name}"`) : [];
+    if (users.length) { root.querySelector('#ws-form').insertAdjacentHTML('afterbegin', `<p class="warn">Cannot delete "${esc(it.name)}" yet: it is used by ${esc(users.slice(0, 3).join(', '))}. Remove it there first.</p>`); return; }
+    if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'Click again to delete'; return; }
+    const id = it.id;
+    ctx.data[tab] = ctx.data[tab].filter((x) => x.id !== id);
+    cur[tab] = ctx.data[tab][0]?.id; scheduleSave(tab, id);
+  } else if (act === 'restore') {
+    const sh = clone(shippedItem(tab, it.id));
+    ctx.data[tab][ctx.data[tab].indexOf(it)] = sh; scheduleSave();
+  } else if (act === 'push') { const list = getPath(it, el.dataset.path) || []; setPath(it, el.dataset.path, list); list.push(JSON.parse(el.dataset.val)); scheduleSave(); }
+  else if (act === 'rm') { getPath(it, el.dataset.path).splice(+el.dataset.idx, 1); scheduleSave(); }
+  else if (act === 'up') { const l = getPath(it, el.dataset.path), i = +el.dataset.idx; [l[i - 1], l[i]] = [l[i], l[i - 1]]; scheduleSave(); }
+  else if (act === 'addmove') {
+    const id = freshId(it.moves, 'move');
+    it.moves.push({ id, name: 'New move', intent: 'attack', effects: [{ do: 'damage', amount: 5 }] });
+    if (it.pattern.type === 'weighted') it.pattern.weights[id] = 1; else it.pattern.order.push(id);
+    scheduleSave();
+  } else if (act === 'rmmove') {
+    const [gone] = it.moves.splice(+el.dataset.idx, 1);
+    if (it.pattern.type === 'weighted') delete it.pattern.weights[gone.id]; else it.pattern.order = it.pattern.order.filter((id) => id !== gone.id);
+    scheduleSave();
+  } else if (act === 'deck+') { it.deck.push(el.dataset.id); scheduleSave(); }
+  else if (act === 'deck-') { it.deck.splice(it.deck.lastIndexOf(el.dataset.id), 1); scheduleSave(); }
+  else if (act === 'kwadd') kwRows.push({ w: '', t: '' });
+  else if (act === 'kwrm') { kwRows.splice(+el.dataset.idx, 1); ctx.data.keywords = Object.fromEntries(kwRows.filter((r) => r.w.trim()).map((r) => [r.w.trim(), r.t])); scheduleSave('keywords', ''); }
+  else if (act === 'playtest' || act === 'close') { flushSaves(); const fight = act === 'playtest' ? playFight : null; root.classList.remove('show'); ctx.close(fight); return; }
+  draw();
+}
+
+// ---------- entry points ----------
+export function open(context) {
+  ctx = context;
+  root = document.getElementById('workshop');
+  if (!root.dataset.wired) {
+    root.dataset.wired = '1';
+    root.addEventListener('input', (ev) => { if (ev.target.matches('input[type=text],input[type=number],textarea')) onField(ev.target); });
+    root.addEventListener('change', (ev) => { if (ev.target.matches('select,input[type=checkbox]')) onField(ev.target); });
+    root.addEventListener('click', (ev) => { const b = ev.target.closest('[data-act]'); if (b && !b.disabled) onAction(b); });
+  }
+  for (const t of LIST_TABS) if (!ctx.data[t].some((x) => x.id === cur[t])) cur[t] = ctx.data[t][0]?.id;
+  kwRows = Object.entries(ctx.data.keywords).map(([w, t]) => ({ w, t }));
+  root.classList.add('show');
+  draw();
+}
+export const isOpen = () => !!root && root.classList.contains('show');

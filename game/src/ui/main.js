@@ -1,13 +1,16 @@
 // Combat screen. Draws whatever the rules engine says and sends the player's actions to it.
 // No rules live here: if a number is on screen, it came from src/engine/combat.js.
 import * as C from '../engine/combat.js';
+import { FILES, applyEdits } from '../engine/content.js';
+import * as store from './storage.js';
+import * as editor from './editor.js';
 
 const $ = (q) => document.querySelector(q);
 const stage = $('#stage');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const FILES = ['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters', 'characters'];
 
-let data, s, sel = null, busy = false;
+let data, shipped, canSave = true, s, sel = null, busy = false;
+let fightId = null;    // the fight being played; the Workshop's Playtest button sets it
 let shown = null;      // while an enemy acts: the player's health and Guard as currently displayed, stepped hit by hit
 let acting = -1;       // index of the enemy whose move is being played out
 let actingIntent = null; // that enemy's intent as it was shown, kept on screen until every hit has landed
@@ -15,19 +18,39 @@ const params = new URLSearchParams(location.search);
 
 async function boot() {
   const loaded = await Promise.all(FILES.map((n) => fetch(`data/${n}.json`).then((r) => r.json())));
-  data = Object.fromEntries(FILES.map((n, i) => [n, loaded[i]]));
-  newFight();
+  shipped = Object.fromEntries(FILES.map((n, i) => [n, loaded[i]]));
+  // Workshop edits are laid over the shipped content. The shipped files themselves never change here.
+  await store.init();
+  const { edits, ok } = await store.loadEdits();
+  canSave = ok;
+  try { data = applyEdits(shipped, edits); } catch { data = applyEdits(shipped, {}); canSave = false; }
+  fightId = params.get('encounter');
+  if (!newFight()) { data = applyEdits(shipped, {}); newFight(); } // edits that cannot run: fall back to the originals
+  if (params.has('workshop')) openWorkshop();
 }
 
 function newFight() {
   const seed = Number(params.get('seed')) || Math.floor(Math.random() * 1e9);
-  const encounterId = params.get('encounter') || data.encounters[0].id;
-  s = C.createCombat(data, { characterId: data.characters[0].id, encounterId, seed });
+  if (!data.encounters.some((f) => f.id === fightId)) fightId = data.encounters[0].id;
+  try {
+    s = C.createCombat(data, { characterId: data.characters[0].id, encounterId: fightId, seed });
+  } catch (err) { console.error(err); return false; }
   s.events.length = 0;
   sel = null; busy = false;
   $('#bg').style.backgroundImage = `url(${s.encounter.background})`;
   $('#over').className = 'over-screen';
   render();
+  return true;
+}
+
+function openWorkshop() {
+  if (busy || editor.isOpen()) return;
+  hidePile(); sel = null; setAim(null);
+  editor.open({
+    data, shipped, canSave,
+    cardPreview: (card) => cardHTML(card, { cls: 'inview', plain: true }), // base numbers, not the current fight's
+    close: (fight) => { if (fight) fightId = fight; newFight(); }, // content may have changed, so always start a fresh fight
+  });
 }
 
 // ---------- drawing ----------
@@ -58,9 +81,9 @@ function figure(art, height) {
 const hpBar = (u) => `<div class="hp ${u.guard ? 'guarded' : ''}"><i style="width:${(100 * u.hp) / u.maxHp}%"></i><span>${u.hp} / ${u.maxHp}</span></div>`;
 const guardBadge = (u, cls = '') => (u.guard ? `<span class="gd ${cls}"><img src="art/icon-guard.webp" alt="Guard">${u.guard}</span>` : '');
 
-function cardText(card) {
+function cardText(card, plain = false) {
   const used = [];
-  const html = C.describeCard(data, card, s)
+  const html = C.describeCard(data, card, plain ? null : s)
     .replace(/\[([^\]]+)\]/g, '<span class="num">$1</span>')
     .replace(/\{(\w+)\}/g, (_, k) => { if (!used.includes(k)) used.push(k); return `<span class="kw">${k}</span>`; });
   const tips = used.length
@@ -68,8 +91,8 @@ function cardText(card) {
   return { html, tips };
 }
 
-function cardHTML(c, { i = '', toll = false, cls = '', style = '' } = {}) {
-  const cost = toll ? C.overspendToll(s, c) : 0, t = cardText(c);
+function cardHTML(c, { i = '', toll = false, cls = '', style = '', plain = false } = {}) {
+  const cost = toll ? C.overspendToll(s, c) : 0, t = cardText(c, plain);
   return `<div class="card ${c.type} ${cost ? 'over' : ''} ${cls}" data-i="${i}" style="${style}">
       <div class="art" style="background-image:url(${c.art})"></div>
       <div class="cost">${c.cost}</div><div class="toll"><img src="art/icon-health.webp" alt="health">−${cost}</div>
@@ -211,7 +234,7 @@ function hitTest(c, x, y) {
 let drag = null;
 document.addEventListener('pointerdown', (ev) => {
   const card = ev.target.closest('.card');
-  if (!card || busy || s.phase !== 'player' || viewerOpen()) return;
+  if (!card || busy || s.phase !== 'player' || viewerOpen() || editor.isOpen()) return;
   drag = { el: card, i: +card.dataset.i, x: ev.clientX, y: ev.clientY, moved: false };
 });
 document.addEventListener('pointermove', (ev) => {
@@ -237,6 +260,8 @@ document.addEventListener('pointerup', (ev) => {
     return;
   }
   const wasCard = drag; drag = null;
+  if (editor.isOpen()) return;
+  if (ev.target.closest('#openworkshop')) { openWorkshop(); return; }
   if (viewerOpen()) { if (!ev.target.closest('.card')) hidePile(); return; }
   const pileEl = ev.target.closest('.pile');
   if (pileEl) { sel = null; setAim(null); render(); showPile(pileEl.id === 'drawpile' ? 'draw' : 'discard'); return; }
@@ -256,7 +281,9 @@ document.addEventListener('pointerup', (ev) => {
 });
 document.addEventListener('pointercancel', () => { if (drag) { drag = null; setAim(null); render(); } });
 document.addEventListener('keydown', (ev) => {
+  if (editor.isOpen() || ev.target.closest('input,textarea,select')) return;
   if (ev.key === 'Escape') hidePile();
+  else if (ev.key === 'w' || ev.key === 'W') openWorkshop();
   else if ((ev.key === 'e' || ev.key === 'E') && !viewerOpen()) endTurn();
 });
 
@@ -264,5 +291,5 @@ function fit() { const k = Math.min(innerWidth / 1600, innerHeight / 900); stage
 addEventListener('resize', fit); fit();
 
 // test hook so automated browser checks can drive the game
-window.__game = { get state() { return s; }, C, play, endTurn, render, showPile, hidePile };
+window.__game = { get state() { return s; }, get data() { return data; }, C, play, endTurn, render, showPile, hidePile, openWorkshop };
 boot();

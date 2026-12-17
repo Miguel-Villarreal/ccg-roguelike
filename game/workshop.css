@@ -1,0 +1,94 @@
+/* The Workshop: a plain, readable tool screen laid over the game. Normal-case text, no game styling tricks. */
+.toolbtn{font:600 14px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);background:none;border:1px solid var(--line);border-radius:4px;padding:6px 12px;cursor:pointer}
+.toolbtn:hover{color:var(--haze);border-color:var(--haze)}
+
+#workshop{position:fixed;inset:0;z-index:100;display:none;flex-direction:column;background:#0b0f11;color:#dfe8e5;
+  font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;letter-spacing:0;text-transform:none}
+#workshop.show{display:flex}
+#workshop *{box-sizing:border-box}
+#workshop .sp{flex:1}
+#workshop button,#workshop select,#workshop input,#workshop textarea{font:inherit;color:inherit}
+#workshop button{background:#172024;border:1px solid #2b3b41;border-radius:6px;padding:6px 12px;cursor:pointer}
+#workshop button:hover:not(:disabled){border-color:#5d7780;background:#1d292e}
+#workshop button:disabled{opacity:.35;cursor:default}
+#workshop button.primary{background:#9dff4a;border-color:#9dff4a;color:#07100a;font-weight:700}
+#workshop button.primary:hover:not(:disabled){background:#b9ff7d}
+#workshop button.danger{color:#ff7d9c;border-color:#5a2936}
+#workshop button.danger:hover{background:#3a1622;border-color:#ff2e63}
+
+#workshop > header{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid #223036;background:#0e1417;flex:none;flex-wrap:wrap}
+#workshop > header h2{margin:0 8px 0 0;font:700 18px system-ui,sans-serif;color:#9dff4a}
+#workshop nav{display:flex;gap:4px;flex-wrap:wrap}
+#workshop nav button{border-color:transparent;background:none;color:#9fb1ad}
+#workshop nav button.on{background:#1d292e;border-color:#3b5058;color:#fff}
+#workshop #ws-status{font-size:13px;color:#8fa19d}
+#workshop #ws-status .ok{color:#7fd6a0}
+#workshop #ws-status .bad{color:#ff7d9c}
+#workshop #ws-fight{max-width:200px}
+
+#workshop .problems{display:none;padding:10px 18px;background:#2a1219;border-bottom:1px solid #5a2936;color:#ffc2cf;flex:none}
+#workshop .problems.show{display:block}
+#workshop .problems ul{margin:4px 0 0;padding-left:20px}
+
+#workshop > main{flex:1;min-height:0;display:flex}
+#workshop .list{width:250px;flex:none;overflow-y:auto;border-right:1px solid #223036;padding:12px;display:flex;flex-direction:column;gap:4px}
+#workshop .li{display:flex;align-items:center;gap:8px;text-align:left;width:100%;background:none;border-color:transparent;padding:8px 10px}
+#workshop .li b{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#workshop .li.on{background:#1d292e;border-color:#3b5058}
+#workshop .li.off b{opacity:.45;text-decoration:line-through}
+#workshop .tag{font-size:12px;color:#7f928f;white-space:nowrap}
+#workshop .dot{width:8px;height:8px;border-radius:50%;background:#ffb238;flex:none}
+#workshop .add{border-style:dashed;color:#9dff4a;margin:6px 0;align-self:flex-start}
+#workshop .list .add{align-self:stretch;margin:0 0 8px}
+
+#workshop .form{flex:1;min-width:0;overflow-y:auto;padding:18px 26px 60px}
+#workshop .itemhead{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+#workshop .itemhead h3{margin:0;font-size:22px;font-weight:700}
+#workshop .itemhead code{font:12px var(--mono);color:#62736f}
+#workshop h4{margin:26px 0 10px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8fa19d;border-bottom:1px solid #1c282d;padding-bottom:6px}
+#workshop #ws-form > h4:first-child{margin-top:0}
+#workshop .grid{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end}
+#workshop .f{display:flex;flex-direction:column;gap:4px;width:220px}
+#workshop .f.narrow{width:110px}
+#workshop .f.wide{width:300px}
+#workshop .f.full{width:100%;max-width:640px}
+#workshop .f > span{font-size:12px;color:#9fb1ad}
+#workshop .f em{font-size:12px;color:#7f928f;font-style:normal}
+#workshop .f input[type=text],#workshop .f input[type=number],#workshop .f select,#workshop .f textarea,#workshop #ws-fight{
+  background:#0f1619;border:1px solid #2b3b41;border-radius:6px;padding:7px 9px;width:100%;color:#fff;outline:none}
+#workshop .f textarea{resize:vertical;min-height:52px}
+#workshop .f input:focus,#workshop .f select:focus,#workshop .f textarea:focus{border-color:#3df2d0}
+#workshop .f.bool{width:auto;min-width:150px;max-width:260px}
+#workshop .sw{position:relative;display:inline-block;width:42px;height:24px}
+#workshop .sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1;width:100%;height:100%}
+#workshop .sw i{position:absolute;inset:0;border-radius:12px;background:#2b3b41;transition:background .15s}
+#workshop .sw i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#dfe8e5;transition:transform .15s}
+#workshop .sw input:checked + i{background:#58b82a}
+#workshop .sw input:checked + i::after{transform:translateX(18px)}
+
+#workshop .rows{display:flex;flex-direction:column;gap:6px}
+#workshop .row{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end;background:#10181b;border:1px solid #1e2b30;border-radius:8px;padding:10px 12px}
+#workshop .row.eff .f{width:170px}
+#workshop .row.eff .f.narrow{width:84px}
+#workshop .rowbtns{display:flex;gap:6px;align-items:center;margin-left:auto}
+#workshop .rowbtns button{padding:5px 10px}
+#workshop .row.deck{align-items:center;padding:6px 12px}
+#workshop .row.deck b{width:220px;font-weight:500}
+#workshop .row.deck strong{width:28px;text-align:center;font-size:16px}
+#workshop .row.deck.zero b,#workshop .row.deck.zero .tag{opacity:.45}
+#workshop .row.kw .f.text{width:170px}
+#workshop .row.kw .f.full{flex:1;width:auto}
+#workshop .block{border:1px solid #26353b;border-radius:10px;padding:12px;margin-bottom:10px;background:#0d1417}
+#workshop .block > .grid{margin-bottom:10px}
+#workshop .note{color:#8fa19d;font-size:13px;margin:10px 0;max-width:640px}
+#workshop .warn{background:#2a1219;border:1px solid #5a2936;color:#ffc2cf;border-radius:8px;padding:10px 12px;margin:0 0 14px}
+
+#workshop .preview{width:300px;flex:none;border-left:1px solid #223036;padding:18px;overflow-y:auto}
+#workshop .preview h4{margin-top:0}
+#workshop #ws-preview{padding:8px 0 0 14px}
+#workshop #ws-preview .card{margin:0;transform:scale(1.35);transform-origin:top left;cursor:default;font-family:var(--display)}
+#workshop #ws-preview .card:hover{transform:scale(1.35);z-index:auto;box-shadow:0 10px 24px rgba(0,0,0,.7)}
+#workshop #ws-preview .card .tips{display:flex;position:absolute;left:0;top:calc(100% + 10px);width:168px}
+/* undo game styles that share class names */
+#workshop .tag{position:static;transform:none;background:none;border:0;padding:0;letter-spacing:0;text-transform:none;font:12px system-ui,sans-serif;opacity:1}
+#workshop #ws-status .st{border:0;background:none;padding:0;font:inherit;letter-spacing:0;text-transform:none;margin:0}

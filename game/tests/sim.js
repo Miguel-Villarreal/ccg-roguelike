@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import * as C from '../src/engine/combat.js';
+import { applyEdits, validate } from '../src/engine/content.js';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
 const load = (n) => JSON.parse(readFileSync(join(dir, n + '.json'), 'utf8'));
@@ -15,6 +16,18 @@ const fresh = (seed = 1, enc = 'ick_street_pair') => C.createCombat(data, { char
 const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })); };
 
 // ---- rule tests ----
+{
+  const problems = validate(data);
+  check('shipped content has no problems', problems.length === 0, problems.join(' | '));
+  const edited = applyEdits(data, {
+    cards: { knuckle_bloom: { ...data.cards[0], effects: [{ do: 'damage', amount: 99 }] }, unhinge: { _deleted: true }, brand_new: { name: 'Brand New', type: 'attack', cost: 0, target: 'enemy', effects: [{ do: 'damage', amount: 1 }] } },
+    config: { rules: { ...data.rules, vitPerTurn: 5 } },
+  });
+  check('Workshop edits change, remove and add items without touching the originals',
+    edited.cards.find((c) => c.id === 'knuckle_bloom').effects[0].amount === 99 && !edited.cards.some((c) => c.id === 'unhinge')
+    && edited.cards.some((c) => c.id === 'brand_new') && edited.rules.vitPerTurn === 5 && data.cards[0].effects[0].amount === 6 && data.rules.vitPerTurn === 3);
+  check('a deck naming a removed Mod is reported as a problem', validate(edited).some((p) => p.includes('starting deck')));
+}
 {
   const s = fresh();
   check('starts with full Vit and a full hand', s.player.vit === data.rules.vitPerTurn && s.hand.length === data.rules.handSize);
