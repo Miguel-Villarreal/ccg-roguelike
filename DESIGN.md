@@ -58,7 +58,10 @@ Reference images are in `docs/references/`. They are mood and style references o
 - **Combat screen:** side view, hero on the left and enemies on the right, the genre-standard layout.
 - **The Ick** (`ick-environment-mood.png`): dark and dingy undercity. Sickly green haze, towering silhouettes, pipes and ironwork, small lit windows, almost no sky.
 - **UI style:** Open, defined after the above.
-- **How art gets made:** Decided: AI-generated art from one fixed style recipe so everything matches, aiming to look attractive from the start; all art gets a heavy polish pass at the end (Miguel may get Midjourney then). The Canva connector image generator is under test (first three tests 2026-12-17: a Mod, an enemy, the Ick background). Known limit: the connector returns only small previews to Claude; full-size files need an export step that is not worked out yet.
+- **How art gets made:** Decided: AI-generated art from one fixed style recipe so everything matches, aiming to look attractive from the start (Miguel approved the first tests as good enough to start); all art gets a heavy polish pass at the end (Miguel may get Midjourney then).
+- **Art pipeline (works as of 2026-12-17), via the Canva connector:** (1) `generate-image` with the style recipe; it returns only a small preview and a media id. (2) `create-design` with that media id as the only reference and a brief asking for the image alone, full bleed. (3) `export-design` as PNG, then download the URL (host `export-download.canva.com` is allowed in the environment). (4) Resize for the game: backgrounds 1920 wide JPG, card art about 1000 px JPG, characters cut out of the black background by brightness into WebP with transparency (script logic: alpha from the brightest channel, close holes, soften edge). Full-size originals of the first batch are in project files under `art-tests/full/`.
+- **Prompt notes:** ask for "thick visible oil-paint brush strokes, no sparkles, no particles" or the result drifts to glowing confetti. Gore-heavy wording (torn skin, erupting bone) can trip Canva's safety filter; describe the shape instead ("a spur of pale bone growing along the wrist", "no blood").
+- **Combat mockup:** `mockups/combat/index.html` (open the file in a browser; also shared with Miguel as a private page). Shows the side-view layout, enemy intents with exact numbers, the implant-style Vit readout, the hand, and the Overspend warning (red cost, health toll on the card). Names and numbers in it are placeholders, not decided content.
 - **Style recipe (draft, used for the tests):** "Painterly digital illustration for a dark card game. [SUBJECT]. Near-black background. Lit only by saturated neon rim light in magenta, violet and hot orange with acid green accents. Loose expressive brush strokes, strong silhouette, slight chromatic aberration glow at the edges. Body horror, visceral, grim. No text, no border, no frame."
 
 ### 2.6 Still to decide
@@ -91,11 +94,12 @@ An editor page inside the game, with no code needed:
 - **Models:** Fable for technical work, design and balance; Opus 5.5 for smaller tasks.
 
 ## 5. Current tasks and objectives
-1. Finish the aesthetic: Miguel's verdict on the Canva art tests, full-size export, UI style, a style mockup of the combat screen.
+1. Finish the aesthetic: Miguel's feedback on the combat mockup, then lock the UI style.
 2. Decide complexity level and remaining combat details.
 3. Build the first playable prototype and the first version of the tweaking toolset.
 
 ## 6. Changelog
+- **2026-12-17** — Art production decided (AI-generated via Canva, pipeline documented). First nine test images made. Combat style mockup built in `mockups/combat/`.
 - **2026-12-17** — Repo created and this doc moved into it. Art direction decided: neon-on-black painterly body-horror card art, side-view combat, dark green-hazed Ick.
 - **2026-12-17** — Decided: cards are Mods bought from Modders and paid per use in Vit; Gal is the separate run currency (loot, card purchase or keep, shops); tone is bleak with dark satire; protagonist is The Ward. Pool-as-mechanic parked.
 - **2026-12-17** — Setting decided: dystopian city-state, Vit as currency and energy, three zones as three acts (The Ick, Functionary's Haunt, The Manifest's Court), The Lux, protagonist from the Ick with a mysterious benefactor.
