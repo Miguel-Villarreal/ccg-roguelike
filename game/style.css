@@ -198,3 +198,4 @@
   .hp.guarded i{background:linear-gradient(90deg,#2f6fb0,#7cc4ff)}
   .gd{top:-9px;margin-left:6px;font-size:19px;text-shadow:0 0 8px rgba(90,170,255,.8),0 1px 0 #000}
   .gd img{width:32px;height:32px}
+  .enemy .gd{left:auto;right:100%;margin-left:0;margin-right:6px;flex-direction:row-reverse}
