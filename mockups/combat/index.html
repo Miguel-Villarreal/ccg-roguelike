@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Combat style mockup</title>
+<meta name="claude:search" content="A visual style mockup of a turn-based card battle screen for a dark dystopian deckbuilding roguelike. A hero stands on the left facing two monstrous enemies in a green-hazed slum, with a hand of five cards, an energy readout and enemy intents. Click a card and then a target to try it. Dark neon body-horror look.">
 <style>
   :root{
     --ink:#07090b; --panel:#0d1316; --line:#24343a;
@@ -17,7 +18,7 @@
   #stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center;overflow:hidden;background:var(--ink);user-select:none}
 
   /* ---------- backdrop ---------- */
-  .bg{position:absolute;inset:-20px;background:url(art/bg-ick.png) center/cover;filter:saturate(1.05) brightness(.8)}
+  .bg{position:absolute;inset:-20px;background:url(art/bg-ick.jpg) center/cover;filter:saturate(1.05) brightness(.8)}
   .fog{position:absolute;inset:0;pointer-events:none;
     background:
       radial-gradient(60% 45% at 50% 38%, rgba(157,255,74,.16), transparent 70%),
@@ -42,10 +43,7 @@
   /* ---------- fighters ---------- */
   .fighter{position:absolute;bottom:310px;display:flex;flex-direction:column;align-items:center}
   .fighter .fig{position:relative;display:flex;align-items:flex-end;justify-content:center}
-  .fighter .fig::before{content:"";position:absolute;left:8%;right:8%;top:6%;bottom:0;border-radius:45% 45% 20% 20%;
-    background:radial-gradient(closest-side,rgba(3,5,6,.97),rgba(3,5,6,.9) 65%,transparent)}
-  .fighter img{position:relative;height:100%;mix-blend-mode:screen;filter:contrast(1.15) saturate(1.2);
-    -webkit-mask-image:radial-gradient(ellipse 50% 52% at 50% 50%,#000 78%,transparent 100%);mask-image:radial-gradient(ellipse 50% 52% at 50% 50%,#000 78%,transparent 100%)}
+  .fighter img{position:relative;height:100%;filter:contrast(1.08) saturate(1.15) drop-shadow(0 0 14px rgba(0,0,0,.9))}
   .fighter .shadow{width:70%;height:22px;margin-top:-14px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.85),transparent)}
   .fighter.target .fig{filter:drop-shadow(0 0 18px rgba(255,46,99,.55))}
   .fighter.hit{animation:hit .28s}
@@ -99,7 +97,7 @@
   .card.over .toll{display:block}
   .card .body{position:relative;padding:2px 12px 0}
   .card .type{font-size:11px;letter-spacing:.24em;color:var(--dim);text-transform:uppercase}
-  .card h3{margin:1px 0 5px;font-size:16px;white-space:nowrap;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+  .card h3{margin:1px 0 5px;font-size:15px;letter-spacing:.03em;white-space:nowrap;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
   .card p{margin:0;font-size:14px;line-height:1.25;color:#b9c8c4;letter-spacing:.01em}
   .card p b{color:#fff;font-family:var(--mono)}
   .card.attack{border-top:2px solid var(--hurt)} .card.guard{border-top:2px solid #9fd3ff} .card.surge{border-top:2px solid var(--haze)}
@@ -121,7 +119,7 @@
   <div class="bg"></div><div class="fog2"></div><div class="fog"></div>
 
   <div class="fighter" id="ward" style="left:215px">
-    <div class="fig" style="height:400px"><img src="art/hero-ward.png" alt=""></div>
+    <div class="fig" style="height:400px"><img src="art/hero-ward.webp" alt=""></div>
     <div class="shadow"></div>
     <div class="plate"><div class="name">The Ward</div>
       <div class="hp"><i id="whpbar"></i><span id="whp"></span></div><span class="guard" id="wguard"></span></div>
@@ -157,15 +155,15 @@
 const TOLL = 3, MAXVIT = 3;
 const S = { vit: 3, hp: 52, maxhp: 60, guard: 0, sel: null,
   enemies: [
-    { id:'hound', name:'Sump Hound', art:'art/enemy-hound.png', hp:22, max:22, h:250, x:900, intent:{k:'buff', label:'Hardens', val:'+6', note:'Guard'}, guard:0 },
-    { id:'enf', name:'Pipe-Arm Enforcer', art:'art/enemy-enforcer.png', hp:38, max:38, h:370, x:1190, intent:{k:'atk', label:'Strikes you for', val:'9', note:''}, guard:0 },
+    { id:'hound', name:'Sump Hound', art:'art/enemy-hound.webp', hp:22, max:22, h:230, x:820, intent:{k:'buff', label:'Hardens', val:'+6', note:'Guard'}, guard:0 },
+    { id:'enf', name:'Pipe-Arm Enforcer', art:'art/enemy-enforcer.webp', hp:38, max:38, h:370, x:1190, intent:{k:'atk', label:'Strikes you for', val:'9', note:''}, guard:0 },
   ],
   hand: [
-    { n:'Knuckle Bloom', t:'attack', c:1, art:'art/mod-knuckle.png', d:6, txt:'Deal <b>6</b> damage.' },
-    { n:'Bone Shutter', t:'guard', c:1, art:'art/mod-shutter.png', g:5, txt:'Gain <b>5</b> Guard.' },
-    { n:'Marrow Spike', t:'attack', c:2, art:'art/mod-spike.png', d:14, txt:'Deal <b>14</b> damage.' },
-    { n:'Gland Surge', t:'surge', c:0, art:'art/mod-gland.png', v:1, txt:'Gain <b>1</b> Vit. Lose <b>2</b> health.' , self:2},
-    { n:'Unhinge', t:'attack', c:3, art:'art/mod-unhinge.png', d:9, all:true, txt:'Deal <b>9</b> damage to every enemy.' },
+    { n:'Knuckle Bloom', t:'attack', c:1, art:'art/mod-knuckle.jpg', d:6, txt:'Deal <b>6</b> damage.' },
+    { n:'Bone Shutter', t:'guard', c:1, art:'art/mod-shutter.jpg', g:5, txt:'Gain <b>5</b> Guard.' },
+    { n:'Marrow Spike', t:'attack', c:2, art:'art/mod-spike.jpg', d:14, txt:'Deal <b>14</b> damage.' },
+    { n:'Gland Surge', t:'surge', c:0, art:'art/mod-gland.jpg', v:1, txt:'Gain <b>1</b> Vit. Lose <b>2</b> health.' , self:2},
+    { n:'Unhinge', t:'attack', c:3, art:'art/mod-unhinge.jpg', d:9, all:true, txt:'Deal <b>9</b> damage to every enemy.' },
   ] };
 
 const $ = q => document.querySelector(q);
