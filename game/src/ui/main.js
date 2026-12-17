@@ -8,6 +8,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const FILES = ['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters', 'characters'];
 
 let data, s, sel = null, busy = false;
+let shown = null;      // while an enemy acts: the player's health and Guard as currently displayed, stepped hit by hit
+let acting = -1;       // index of the enemy whose move is being played out (its next intent stays hidden until done)
 const params = new URLSearchParams(location.search);
 
 async function boot() {
@@ -81,7 +83,6 @@ function showPile(which) {
   else cards.reverse(); // most recently discarded first
   $('#viewer').className = `viewer show ${which}`;
   $('#viewtitle').textContent = `${which === 'draw' ? 'Draw pile' : 'Discard pile'} · ${cards.length}`;
-  $('#viewnote').textContent = which === 'draw' ? 'Shown in no particular order' : 'Most recent first';
   $('#viewgrid').innerHTML = cards.length ? cards.map((c) => cardHTML(c, { cls: 'inview' })).join('') : '<p class="empty">Empty</p>';
 }
 function hidePile() { $('#viewer').className = 'viewer'; }
@@ -97,7 +98,7 @@ function pile(el, n, discard) {
 }
 
 function render() {
-  const p = s.player, rate = data.rules.overspend.healthPerVit;
+  const p = shown ? { ...s.player, ...shown } : s.player, rate = data.rules.overspend.healthPerVit;
   $('#vit').innerHTML = `${p.vit}<small>/${data.rules.vitPerTurn}</small>`;
   $('#mon').className = 'mon' + (p.vit <= 0 ? ' over' : p.vit === 1 ? ' v1' : p.vit === 2 ? ' v2' : '');
   const d = ecg(p.vit); $('#trace').setAttribute('d', d); $('#ghost').setAttribute('d', d);
@@ -112,7 +113,7 @@ function render() {
 
   const n = s.enemies.length;
   $('#enemies').innerHTML = s.enemies.map((e, i) => {
-    const iv = e.hp > 0 ? C.intentView(s, e) : null;
+    const iv = e.hp > 0 && i !== acting ? C.intentView(s, e) : null;
     const intent = iv ? `<div class="intent ${iv.kind === 'attack' ? '' : 'buff'}"><img src="${ICON[iv.kind] || ICON.attack}" alt="${iv.kind}"><b>${iv.value}</b><span class="tip">${iv.text}</span></div>` : '';
     return `<div class="fighter enemy ${e.hp <= 0 ? 'dead' : ''}" data-i="${i}" style="left:${enemyX(i, n)}px" title="${e.name}">
       ${intent}${figure(e.def.art, e.def.height)}
@@ -129,7 +130,7 @@ function render() {
   pile($('#discardpile'), s.discard.length, true);
   $('#end').disabled = busy || s.phase !== 'player';
 
-  if (s.phase === 'won' || s.phase === 'lost') {
+  if (!shown && (s.phase === 'won' || s.phase === 'lost')) {
     $('#overtitle').textContent = s.phase === 'won' ? 'Fight won' : 'You died';
     $('#over').className = `over-screen show ${s.phase}`;
   }
@@ -170,12 +171,26 @@ async function endTurn() {
   busy = true; sel = null; setAim(null);
   C.endTurn(s); after();
   while (s.phase === 'enemy') {
-    await sleep(450);
-    const i = s.enemyQueue[0], el = unitEl(i);
-    if (el) el.classList.add('lunge-l');
-    await sleep(170);
+    await sleep(400);
+    const i = s.enemyQueue[0];
+    // The engine resolves the whole move at once; we replay its events one hit at a time.
+    shown = { hp: s.player.hp, guard: s.player.guard };
+    acting = i;
     C.enemyStep(s);
-    after();
+    const events = s.events.splice(0);
+    const hits = events.filter((ev) => ev.who === 'player' && (ev.t === 'damage' || ev.t === 'lose'));
+    if (hits.length === 0) { render(); await sleep(250); }
+    for (const ev of hits) {
+      const el = unitEl(i);
+      if (el && ev.t === 'damage') { el.classList.add('lunge-l'); await sleep(170); }
+      shown.hp -= ev.amount;
+      if (ev.t === 'damage') shown.guard -= ev.blocked;
+      render();
+      s.events.push(ev); showEvents();
+      await sleep(hits.length > 1 ? 380 : 120);
+    }
+    shown = null; acting = -1;
+    render();
   }
   await sleep(250);
   busy = false; render();
