@@ -1,0 +1,101 @@
+# DESIGN.md — Deckbuilding Roguelike (working title: none yet)
+
+> Living design doc. Every thread reads this first and updates it whenever its work lands.
+> Home: the root of the GitHub repo `Miguel-Villarreal/ccg-roguelike`. This file is the source of truth.
+
+Last updated: 2026-12-17
+
+## 1. What this is
+
+An original single-player deckbuilding roguelike in the tradition of Slay the Spire, Monster Train, Roguebook and Wildfrost. The genre is the inspiration; no names, art, cards, enemies or content are copied from any existing game.
+
+Owner: Miguel. He is technical but not a coder, so he changes content through the tweaking toolset, never through code.
+
+## 2. Design
+
+Status key: **Decided** (Miguel confirmed), **Proposed** (awaiting Miguel), **Open** (not yet discussed).
+
+### 2.1 Core combat — Decided
+- One hero against one to three enemies, turn based.
+- **Energy** pays for cards. Card cost is the main balance lever, and passive items can raise energy or apply energy debuffs.
+- **Overspend (working name):** the player may spend more energy than they have in a turn, paying health for the excess. The size and traits of the health penalty are data, editable in the tweaking toolset (not hard-coded).
+- **Full determinism at the moment of decision.** No hit chances and no hidden or ranged damage numbers. The player can always see exactly what their next card will do and exactly what each enemy's next action will do (enemy intent is always shown with exact values).
+- Randomness is allowed only in *which* action an enemy picks for upcoming turns (seeded pattern, e.g. small attack, then debuff, then heal). Once an action is set and shown, it is fixed.
+
+### 2.2 Run structure — Decided
+- Branching map with fights, elites, rest stops, events, a shop and a boss.
+- Card rewards after fights, plus passive items (the "relic" equivalent; our own name is chosen once setting and narrative exist).
+- First playable version: one act, roughly 20 to 30 minutes per run.
+
+### 2.3 Starting content — Decided (quantities)
+- 1 playable character (a straightforward archetype that teaches the core systems)
+- About 25 cards
+- 6 regular enemies, 2 elites, 1 boss
+- 8 passive items
+- 6 status effects
+
+### 2.4 Setting and world — Decided (Miguel, 2026-12-17)
+A dystopian future city-state.
+- **The file.** Every person's profile (name, age, gender, preferences, actions and above all wealth) sits in a government file that the ruling monarch and his cadre can open at any time.
+- **The implant.** There is no cash and there are no cards. All spending happens through a phone-sized screen implanted in the left inner arm, just below the wrist. Government ID and account status update in real time.
+- **Vit.** The world's currency, and the game's energy. The government refills every citizen's account with a universal basic income, tiered by social class (higher classes receive more).
+- **Overspending.** Citizens may spend past their balance at the cost of life force (health). That life force flows into a government "pool" which the ruling group distributes at will. This is the fiction for the Overspend mechanic.
+- **Three zones, one per act:**
+  1. **The Ick** — informal name for the dilapidated slums at the bottom of the city. Rats, gangs, prostitution, Dickensian orphans prowling the streets. Dingy light; the skyscrapers above devour the sun. Mood reference only: the undercity feel of a stacked city.
+  2. **Functionary's Haunt** — middle class, many in menial bureaucratic government jobs, living in cramped identical apartments. Some merchants and service arbitragers cater to their limited wants. A robust, corrupt police force patrols and hunts escapees from the Ick.
+  3. **The Manifest's Court** — squeaky-clean wide streets, lush parks, marbled high-rises. Home of the Manifests, oligarchs and their many descendants (dozens of children equals status), who believe in their god-given right to rule. They are ruled by **The Lux**, a gilded, masked, enigmatic figure who oversees all government through technology and AI.
+- **Protagonist (first playable character).** He has lived in the Ick all his life. One day he wakes with an unusually large amount of Vit in his profile and a note from a mysterious benefactor: "Ascend". The benefactor refills his Vit every turn (the fiction for per-turn energy). This lets him climb above his station: out of the Ick, then up through the other zones. Normally an Icker could never receive enough Vit to leave.
+- **Cards are Mods.** The implant controls every citizen's actual movement and physical prowess; acting costs Vit. This is lore as well as mechanics: an Icker with little Vit cannot climb a long stair or open a heavy door, which physically binds people to their zone. Shady **Modders** hack implants and add super-human abilities, some unknown to and uncontrollable by the government, in exchange for Vit. At the start a lowly Modder gives The Ward basic Mods (cards); he wires Vit to the Modder each time he uses one (the fiction for card costs).
+- **Gal.** A black-market currency that lubricates a parallel economy. Citizens buy menial things with it and can convert Vit to Gal and back, at a commission. In the game Gal is the run currency, kept separate from Vit so that energy and money never mix: enemies drop Gal after each fight; the post-fight reward is to buy one card with Gal or keep the Gal; shops for passive items take Gal.
+- **The pool (lore).** The government keeps citizens weak and dependent: they are punished in health for overspending while being seduced by offers and products constantly. The pool is a discretionary fund the rulers use mostly to strengthen themselves by hurting the lower classes. Mechanical use of the pool (for example overspending strengthening a boss) is parked; revisit once the core game shows whether it fits.
+- **Tone.** Bleak, with dark satire: a ruling class, people stuck in their station through debt and stunted mobility, an all-powerful government corrupt all the way down, a parallel economy.
+- **Protagonist name.** No formal name. He is **The Ward**, chosen and subsidised by a mysterious individual to ascend.
+- First playable version covers act 1, The Ick.
+
+### 2.5 Art direction — Decided (direction), details open
+Reference images are in `docs/references/`. They are mood and style references only; nothing in them is copied.
+- **Card art** (`card-art-style.png`): painterly figures on near-black, lit by saturated neon rim light (magenta, violet, hot orange, acid green), with a slight colour-fringe glow. Subjects are deformed bodies and abominations. Mods must look **visceral, with bodily implications**: using Vit visibly does something to flesh. The lower part of each card stays clear for name and rules text.
+- **Combat screen:** side view, hero on the left and enemies on the right, the genre-standard layout.
+- **The Ick** (`ick-environment-mood.png`): dark and dingy undercity. Sickly green haze, towering silhouettes, pipes and ironwork, small lit windows, almost no sky.
+- **UI style:** Open, defined after the above.
+- **How art gets made:** Open (awaiting Miguel).
+
+### 2.6 Still to decide
+- **UI style and art production method** — Open.
+- **Complexity level** (approachable versus crunchy) — Open.
+- Other combat details (block or defence model, hand size and draw, card upgrades, card removal, deck exhaust rules) — Open.
+- Name for passive items, final name for Overspend, game title — Open.
+
+### 2.7 How it differs from Slay the Spire (so far)
+- Overspend: energy is a soft limit; health is a second resource you can burn for tempo.
+- Strict perfect-information rule for all damage and effects.
+- Energy and currency are the same thing in the fiction (Vit), and the setting is an original surveillance-state dystopia rather than fantasy.
+- (More to come from aesthetic and further system decisions.)
+
+## 3. Tweaking toolset — Decided (scope)
+An editor page inside the game, with no code needed:
+- Tabs for cards, enemies, encounters, passive items, status effects, characters, plus global rules (for example the Overspend penalty).
+- Each entry is a form with fields and toggles.
+- Behaviour is assembled from building blocks picked from dropdowns (for example "deal 8 damage", then "apply 2 Burn"), with optional conditions.
+- Duplicate, disable or delete any entry; playtest a single fight from the editor.
+- When a new mechanic cannot be expressed with the existing blocks, a thread adds a new block in code once; it then appears in the dropdowns.
+- The toolset must grow with every new mechanic or overhaul.
+
+## 4. Technical setup and conventions
+- **Prototype first**, playable in the browser, plain web files, no compile step. Decision on Steam/PC port comes at the end.
+- **Content is data.** All cards, enemies, encounters, items, statuses and characters live in plain data files, separate from the rules code. Content must survive adding, removing and overhauling mechanics.
+- **One rules engine** shared by the game and a graphics-free simulator, so simulated runs test the real game.
+- **Balance testing (later):** a comprehensive suite that simulates many varied runs to find over- and underpowered cards, items and mechanics. How much balancing is conversational versus manual is to be discussed once fundamentals are in.
+- **Code home:** private GitHub repo `Miguel-Villarreal/ccg-roguelike`, saved to the project so new threads start with it. Keep any local working copy outside Google Drive synced folders, since Drive sync can corrupt git folders.
+- **Models:** Fable for technical work, design and balance; Opus 5.5 for smaller tasks.
+
+## 5. Current tasks and objectives
+1. Finish the aesthetic: art production method, UI style, a style mockup of the combat screen.
+2. Decide complexity level and remaining combat details.
+3. Build the first playable prototype and the first version of the tweaking toolset.
+
+## 6. Changelog
+- **2026-12-17** — Repo created and this doc moved into it. Art direction decided: neon-on-black painterly body-horror card art, side-view combat, dark green-hazed Ick.
+- **2026-12-17** — Decided: cards are Mods bought from Modders and paid per use in Vit; Gal is the separate run currency (loot, card purchase or keep, shops); tone is bleak with dark satire; protagonist is The Ward. Pool-as-mechanic parked.
+- **2026-12-17** — Setting decided: dystopian city-state, Vit as currency and energy, three zones as three acts (The Ick, Functionary's Haunt, The Manifest's Court), The Lux, protagonist from the Ick with a mysterious benefactor.
+- **2026-12-17** — Doc created. Decided: energy with Overspend, strict determinism and visible intent, one hero versus one to three enemies, branching map, one act first, starting content quantities, tweaking toolset scope, plain-web tech approach, private GitHub repo.
