@@ -55,7 +55,7 @@ A dystopian future city-state.
 ### 2.5 Art direction — Decided (direction), details open
 Reference images are in `docs/references/`. They are mood and style references only; nothing in them is copied.
 - **Card art** (`card-art-style.png`): painterly figures on near-black, lit by saturated neon rim light (magenta, violet, hot orange, acid green), with a slight colour-fringe glow. Subjects are deformed bodies and abominations. Mods must look **visceral, with bodily implications**: using Vit visibly does something to flesh. The lower part of each card stays clear for name and rules text.
-- **Combat screen:** side view, hero on the left and enemies on the right, the genre-standard layout.
+- **Combat screen:** side view, hero on the left and enemies on the right, the genre-standard layout. Characters must visibly stand on the ground inside the scene, never float over an abstract backdrop (Miguel, 2026-12-17). So combat backgrounds are generated as side-on "stage" views with a wide flat empty ground across the bottom third, and characters get contact shadows and a faint reflection.
 - **The Ick** (`ick-environment-mood.png`): dark and dingy undercity. Sickly green haze, towering silhouettes, pipes and ironwork, small lit windows, almost no sky.
 - **UI style:** Open, defined after the above.
 - **How art gets made:** Decided: AI-generated art from one fixed style recipe so everything matches, aiming to look attractive from the start (Miguel approved the first tests as good enough to start); all art gets a heavy polish pass at the end (Miguel may get Midjourney then).
@@ -94,11 +94,12 @@ An editor page inside the game, with no code needed:
 - **Models:** Fable for technical work, design and balance; Opus 5.5 for smaller tasks.
 
 ## 5. Current tasks and objectives
-1. Finish the aesthetic: Miguel's feedback on the combat mockup, then lock the UI style.
+1. Aesthetic: Miguel likes the character and enemy art, the UI and the card design (2026-12-17). Confirm the grounded scene, then treat the mockup as the UI style baseline.
 2. Decide complexity level and remaining combat details.
 3. Build the first playable prototype and the first version of the tweaking toolset.
 
 ## 6. Changelog
+- **2026-12-17** — Mockup reworked so characters stand on a street: new stage-style background, shadows, reflections.
 - **2026-12-17** — Art production decided (AI-generated via Canva, pipeline documented). First nine test images made. Combat style mockup built in `mockups/combat/`.
 - **2026-12-17** — Repo created and this doc moved into it. Art direction decided: neon-on-black painterly body-horror card art, side-view combat, dark green-hazed Ick.
 - **2026-12-17** — Decided: cards are Mods bought from Modders and paid per use in Vit; Gal is the separate run currency (loot, card purchase or keep, shops); tone is bleak with dark satire; protagonist is The Ward. Pool-as-mechanic parked.
