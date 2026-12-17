@@ -65,6 +65,28 @@ function cardText(card) {
   return { html, tips };
 }
 
+function cardHTML(c, { i = '', toll = false, cls = '', style = '' } = {}) {
+  const cost = toll ? C.overspendToll(s, c) : 0, t = cardText(c);
+  return `<div class="card ${c.type} ${cost ? 'over' : ''} ${cls}" data-i="${i}" style="${style}">
+      <div class="art" style="background-image:url(${c.art})"></div>
+      <div class="cost">${c.cost}</div><div class="toll"><img src="art/icon-health.webp" alt="health">−${cost}</div>
+      <div class="body"><div class="type">Mod · ${c.type}</div><h3>${c.name}</h3><p>${t.html}</p></div>${t.tips}</div>`;
+}
+
+// Pile viewer. The draw pile is shown sorted by name, never in draw order, so it gives nothing away.
+function showPile(which) {
+  const list = which === 'draw' ? s.draw : s.discard;
+  const cards = list.map((inst) => C.cardOf(s, inst));
+  if (which === 'draw') cards.sort((a, b) => a.name.localeCompare(b.name));
+  else cards.reverse(); // most recently discarded first
+  $('#viewer').className = `viewer show ${which}`;
+  $('#viewtitle').textContent = `${which === 'draw' ? 'Draw pile' : 'Discard pile'} · ${cards.length}`;
+  $('#viewnote').textContent = which === 'draw' ? 'Shown in no particular order' : 'Most recent first';
+  $('#viewgrid').innerHTML = cards.length ? cards.map((c) => cardHTML(c, { cls: 'inview' })).join('') : '<p class="empty">Empty</p>';
+}
+function hidePile() { $('#viewer').className = 'viewer'; }
+const viewerOpen = () => $('#viewer').classList.contains('show');
+
 function pile(el, n, discard) {
   const layers = Math.min(6, Math.max(n ? 1 : 0, Math.ceil(n / 2)));
   const tilt = [-4, 3, -2, 5, -3, 2];
@@ -99,11 +121,8 @@ function render() {
 
   const h = s.hand.length, mid = (h - 1) / 2;
   $('#hand').innerHTML = s.hand.map((inst, i) => {
-    const c = C.cardOf(s, inst), toll = C.overspendToll(s, c), off = i - mid, t = cardText(c), ok = C.canPlay(s, i);
-    return `<div class="card ${c.type} ${toll ? 'over' : ''} ${sel === i ? 'sel' : ''} ${off > 0 ? 'flip' : ''} ${ok ? '' : 'locked'}" data-i="${i}" style="--r:${off * 4}deg;--y:${off * off * 5}px">
-      <div class="art" style="background-image:url(${c.art})"></div>
-      <div class="cost">${c.cost}</div><div class="toll"><img src="art/icon-health.webp" alt="health">−${toll}</div>
-      <div class="body"><div class="type">Mod · ${c.type}</div><h3>${c.name}</h3><p>${t.html}</p></div>${t.tips}</div>`;
+    const off = i - mid;
+    return cardHTML(C.cardOf(s, inst), { i, toll: true, cls: `${sel === i ? 'sel' : ''} ${off > 0 ? 'flip' : ''} ${C.canPlay(s, i) ? '' : 'locked'}`, style: `--r:${off * 4}deg;--y:${off * off * 5}px` });
   }).join('');
 
   pile($('#drawpile'), s.draw.length, false);
@@ -169,13 +188,13 @@ function hitTest(c, x, y) {
   const el = document.elementFromPoint(x, y); if (!el) return { ok: false };
   const en = el.closest('.enemy'), me = el.closest('#ward'), aim = aimOf(c);
   if (aim === 'enemy') return en && s.enemies[+en.dataset.i].hp > 0 ? { ok: true, target: +en.dataset.i, el: en } : { ok: false };
-  if (aim === 'all') return en || me ? { ok: true } : { ok: false };
-  return me ? { ok: true } : { ok: false };
+  // Mods with no single target (self Mods and hit-everyone Mods) can be dropped on any fighter.
+  return en || me ? { ok: true } : { ok: false };
 }
 let drag = null;
 document.addEventListener('pointerdown', (ev) => {
   const card = ev.target.closest('.card');
-  if (!card || busy || s.phase !== 'player') return;
+  if (!card || busy || s.phase !== 'player' || viewerOpen()) return;
   drag = { el: card, i: +card.dataset.i, x: ev.clientX, y: ev.clientY, moved: false };
 });
 document.addEventListener('pointermove', (ev) => {
@@ -201,6 +220,9 @@ document.addEventListener('pointerup', (ev) => {
     return;
   }
   const wasCard = drag; drag = null;
+  if (viewerOpen()) { if (!ev.target.closest('.card')) hidePile(); return; }
+  const pileEl = ev.target.closest('.pile');
+  if (pileEl) { sel = null; setAim(null); render(); showPile(pileEl.id === 'drawpile' ? 'draw' : 'discard'); return; }
   if (ev.target.id === 'again') { newFight(); return; }
   if (ev.target.id === 'end') { endTurn(); return; }
   if (busy || s.phase !== 'player') return;
@@ -216,11 +238,14 @@ document.addEventListener('pointerup', (ev) => {
   } else if (c) { sel = null; setAim(null); render(); }
 });
 document.addEventListener('pointercancel', () => { if (drag) { drag = null; setAim(null); render(); } });
-document.addEventListener('keydown', (ev) => { if (ev.key === 'e' || ev.key === 'E') endTurn(); });
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') hidePile();
+  else if ((ev.key === 'e' || ev.key === 'E') && !viewerOpen()) endTurn();
+});
 
 function fit() { const k = Math.min(innerWidth / 1600, innerHeight / 900); stage.style.transform = `translate(-50%,-50%) scale(${k})`; }
 addEventListener('resize', fit); fit();
 
 // test hook so automated browser checks can drive the game
-window.__game = { get state() { return s; }, C, play, endTurn, render };
+window.__game = { get state() { return s; }, C, play, endTurn, render, showPile, hidePile };
 boot();
