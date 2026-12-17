@@ -206,3 +206,9 @@
   .intent.k-buff b{color:#c9ff9a;text-shadow:0 0 10px rgba(157,255,74,.7),0 2px 0 #000}
   .intent.k-debuff img{animation:bob 2.6s ease-in-out infinite, glowD 2.6s ease-in-out infinite}
   .intent.k-debuff b{color:#d3b3ff;text-shadow:0 0 10px rgba(164,92,255,.7),0 2px 0 #000}
+  /* enemy name: under the health bar, only while the pointer or a dragged Mod is over that enemy.
+     It sits in the 30px gap between the fighters' feet line and the top of the hand, and is drawn above
+     the cards (z-index) so a selected, lifted Mod cannot cover it either. */
+  .ename{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:3px;white-space:nowrap;z-index:12;pointer-events:none;padding:1px 8px;border-radius:3px;background:rgba(7,9,11,.72);
+    font:600 15px var(--display);letter-spacing:.14em;text-transform:uppercase;color:#f1f6f4;text-shadow:0 0 6px #000,0 1px 2px #000,0 0 12px #000;opacity:0;transition:opacity .12s}
+  .enemy:not(.dead):hover .ename,.enemy:not(.dead).hot .ename,#stage[data-aim=all].hot .enemy:not(.dead) .ename{opacity:1}

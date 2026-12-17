@@ -139,10 +139,11 @@ function render() {
   $('#enemies').innerHTML = s.enemies.map((e, i) => {
     const iv = i === acting ? actingIntent : e.hp > 0 ? C.intentView(s, e) : null;
     const intent = iv ? `<div class="intent k-${iv.kind} ${iv.kind === 'attack' ? '' : 'buff'}"><img src="${ICON[iv.kind] || ICON.attack}" alt="${iv.kind}"><b>${iv.value}</b><span class="tip">${iv.text}</span></div>` : '';
-    return `<div class="fighter enemy ${e.hp <= 0 ? 'dead' : ''}" data-i="${i}" style="left:${enemyX(i, n)}px" title="${e.name}">
+    return `<div class="fighter enemy ${e.hp <= 0 ? 'dead' : ''}" data-i="${i}" style="left:${enemyX(i, n)}px">
       ${intent}${figure(e.def.art, e.def.height)}
-      <div class="plate">${hpBar(e)}${guardBadge(e)}${statusBadges(e)}</div></div>`;
+      <div class="plate">${hpBar(e)}${guardBadge(e)}${statusBadges(e)}</div><div class="ename"></div></div>`;
   }).join('');
+  document.querySelectorAll('#enemies .ename').forEach((el, i) => { el.textContent = s.enemies[i].name; }); // names can be typed in the Workshop, so never as markup
 
   const h = s.hand.length, mid = (h - 1) / 2;
   $('#hand').innerHTML = s.hand.map((inst, i) => {
