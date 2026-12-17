@@ -38,7 +38,8 @@
   .top b{font-weight:600}
   .top .zone{color:var(--haze)}
   .top .sp{flex:1}
-  .chip{display:flex;align-items:center;gap:8px}
+  .chip{display:flex;align-items:center;gap:7px}
+  .chip img{width:34px;height:34px;object-fit:contain;filter:brightness(1.25)}
   .dot{width:10px;height:10px;border-radius:50%}
   .mono{font-family:var(--mono);letter-spacing:0}
 
@@ -60,38 +61,41 @@
   .fighter.dead{opacity:.12;filter:grayscale(1);transition:opacity .5s}
   .enemy{cursor:pointer}
 
-  .plate{margin-top:6px;width:210px;text-align:center}
+  .plate{margin-top:6px;width:150px;text-align:center}
   .name{font-size:17px;letter-spacing:.14em;text-transform:uppercase}
   .hp{position:relative;height:16px;margin-top:5px;background:#14090d;border:1px solid #47202b;transform:skewX(-14deg);overflow:hidden}
   .hp i{position:absolute;inset:0;right:auto;background:linear-gradient(90deg,#b3123d,var(--hurt));transition:width .3s}
   .hp span{position:absolute;inset:0;font:12px/14px var(--mono);transform:skewX(14deg);text-shadow:0 0 3px #000}
-  .guard{display:inline-block;margin-top:4px;font:13px var(--mono);color:#9fd3ff}
+  .gd{position:absolute;left:100%;top:-5px;margin-left:8px;display:inline-flex;align-items:center;gap:3px;font:600 17px var(--mono);color:#bfe2ff}
+  .gd img{width:26px;height:26px;object-fit:contain}
 
   .intent{position:relative;margin-bottom:10px;display:flex;gap:4px;align-items:center;cursor:help;filter:drop-shadow(0 2px 6px #000) drop-shadow(0 0 10px rgba(0,0,0,.8))}
-  .intent img{width:88px;height:88px;object-fit:contain;animation:bob 2.2s ease-in-out infinite, glowA 2.2s ease-in-out infinite}
+  .intent img{width:68px;height:68px;object-fit:contain;animation:bob 2.2s ease-in-out infinite, glowA 2.2s ease-in-out infinite}
   .intent.buff img{animation:bob 2.6s ease-in-out infinite, glowG 2.6s ease-in-out infinite}
   @keyframes bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-6px) rotate(-4deg)}}
   .intent.buff img{--rot:0deg}
   @keyframes glowA{0%,100%{filter:brightness(1.3) contrast(1.1) drop-shadow(0 0 5px rgba(255,46,99,.6))}50%{filter:brightness(1.55) contrast(1.1) drop-shadow(0 0 16px rgba(255,46,99,1))}}
   @keyframes glowG{0%,100%{filter:brightness(1.3) contrast(1.1) drop-shadow(0 0 5px rgba(90,190,255,.55))}50%{filter:brightness(1.55) contrast(1.1) drop-shadow(0 0 16px rgba(90,190,255,1))}}
-  .intent b{font:600 36px var(--mono);color:#ff6b8e;text-shadow:0 0 10px rgba(255,46,99,.7),0 2px 0 #000}
+  .intent b{font:600 30px var(--mono);color:#ff6b8e;text-shadow:0 0 10px rgba(255,46,99,.7),0 2px 0 #000}
   .intent.buff b{color:#bfe2ff;text-shadow:0 0 10px rgba(120,190,255,.7),0 2px 0 #000}
   .intent .tip{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:6px 11px;white-space:nowrap;
     background:rgba(7,9,11,.94);border:1px solid var(--line);font-size:14px;letter-spacing:.06em;text-transform:uppercase;opacity:0;transition:opacity .12s;pointer-events:none}
   .intent:hover .tip{opacity:1}
 
-  /* ---------- implant (Vit) ---------- */
-  .implant{position:absolute;left:28px;bottom:26px;width:214px;padding:14px 16px 12px;background:linear-gradient(160deg,#0b1a1b,#081012);
-    border:1px solid #1d4a47;border-radius:6px 22px 6px 22px;box-shadow:0 0 28px rgba(61,242,208,.18), inset 0 0 22px rgba(61,242,208,.07);font-family:var(--mono)}
-  .implant h4{margin:0 0 8px;font:600 12px var(--mono);letter-spacing:.2em;color:#5bbfb0}
-  .vitnum{font-size:42px;line-height:1;color:var(--vit);text-shadow:0 0 14px rgba(61,242,208,.7)}
-  .vitnum small{font-size:20px;color:#3a8f84}
-  .vitnum.over{color:var(--hurt);text-shadow:0 0 14px rgba(255,46,99,.8)}
-  .pips{display:flex;gap:6px;margin:10px 0 8px}
-  .pips i{flex:1;height:8px;background:#12302e;border-radius:1px}
-  .pips i.on{background:var(--vit);box-shadow:0 0 8px var(--vit)}
-  .rate{font-size:11px;color:#c9788c;letter-spacing:.04em}
-  .rate b{color:var(--hurt)}
+  /* ---------- Vit orb ---------- */
+  .orb{position:absolute;left:26px;bottom:44px;width:168px;height:168px;cursor:help;filter:drop-shadow(0 0 18px rgba(61,242,208,.35))}
+  .orb img{width:100%;height:100%;object-fit:contain;animation:pulse 3s ease-in-out infinite}
+  @keyframes pulse{50%{filter:brightness(1.18)}}
+  .orb > span{position:absolute;inset:0;display:grid;place-items:center;font:700 40px var(--mono);color:#04201c;text-shadow:0 0 8px rgba(220,255,250,.9)}
+  .orb > span small{font-size:22px;opacity:.75}
+  .orb.over{filter:drop-shadow(0 0 20px rgba(255,46,99,.6))}
+  .orb.over img{filter:hue-rotate(160deg) saturate(1.4) brightness(.8);animation:none}
+  .orb.over > span{color:#fff;text-shadow:0 0 10px #ff2e63}
+  .tollrate{position:absolute;left:44px;bottom:8px;display:flex;align-items:center;gap:4px;cursor:help;padding:2px 10px 2px 6px;background:rgba(7,9,11,.7);border-radius:20px;border:1px solid #47202b}
+  .tollrate img{width:30px;height:30px;object-fit:contain;filter:brightness(1.25)}
+  .tollrate img.mini{width:24px;height:24px;filter:hue-rotate(160deg) saturate(1.4)}
+  .tollrate i{font:600 20px var(--mono);color:var(--dim);font-style:normal}
+  .tollrate b{font:600 18px var(--mono);color:var(--hurt)}
 
   /* ---------- hand ---------- */
   .hand{position:absolute;left:0;right:0;bottom:14px;height:300px;display:flex;justify-content:center;align-items:flex-end;pointer-events:none}
@@ -108,8 +112,9 @@
   .card .cost{position:absolute;left:8px;top:8px;min-width:34px;height:34px;padding:0 6px;display:grid;place-items:center;
     font:600 20px var(--mono);color:#031412;background:var(--vit);border-radius:4px 12px 4px 12px;box-shadow:0 0 14px rgba(61,242,208,.7)}
   .card.over .cost{background:var(--hurt);color:#fff;box-shadow:0 0 14px rgba(255,46,99,.8)}
-  .card .toll{position:absolute;right:8px;top:10px;padding:3px 7px;font:600 12px var(--mono);background:rgba(20,4,9,.9);color:var(--hurt);border:1px solid var(--hurt);border-radius:3px;display:none}
-  .card.over .toll{display:block}
+  .card .toll{position:absolute;right:8px;top:10px;padding:3px 7px 3px 5px;font:600 15px var(--mono);background:rgba(20,4,9,.9);color:var(--hurt);border:1px solid var(--hurt);border-radius:3px;display:none}
+  .card.over .toll{display:flex;align-items:center;gap:3px}
+  .card .toll img{width:18px;height:18px;object-fit:contain;filter:brightness(1.3)}
   .card .body{position:relative;padding:2px 12px 0}
   .card .type{font-size:11px;letter-spacing:.24em;color:var(--dim);text-transform:uppercase}
   .card h3{margin:1px 0 5px;font-size:14px;letter-spacing:.02em;white-space:nowrap;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
@@ -141,11 +146,11 @@
 <div id="stage">
   <div class="bg"></div><div class="fog2"></div><div class="fog"></div>
 
-  <div class="fighter" id="ward" style="left:215px">
-    <div class="fig" style="height:400px"><div class="refl"><img src="art/hero-ward.webp" alt=""></div><img src="art/hero-ward.webp" alt=""></div>
+  <div class="fighter" id="ward" style="left:300px" title="The Ward">
+    <div class="fig" style="height:290px"><div class="refl"><img src="art/hero-ward.webp" alt=""></div><img src="art/hero-ward.webp" alt=""></div>
     <div class="shadow"></div>
-    <div class="plate"><div class="name">The Ward</div>
-      <div class="hp"><i id="whpbar"></i><span id="whp"></span></div><span class="guard" id="wguard"></span></div>
+    <div class="plate">
+      <div class="hp"><i id="whpbar"></i><span id="whp"></span></div><span class="gd" id="wguard"></span></div>
   </div>
 
   <div id="enemies"></div>
@@ -153,34 +158,31 @@
   <div class="groundfog"></div><div class="vignette"></div><div class="scan"></div>
 
   <div class="top">
-    <span class="zone"><b>The Ick</b></span><span>Stop 3 of 14</span>
+    <span class="zone" title="Zone and progress"><b>The Ick</b></span><span class="mono" title="Stop 3 of 14">3/14</span>
     <span class="sp"></span>
-    <span class="chip"><i class="dot" style="background:var(--hurt)"></i>Health <b class="mono" id="tophp"></b></span>
-    <span class="chip"><i class="dot" style="background:var(--gal)"></i>Gal <b class="mono">47</b></span>
-    <span>Turn <b class="mono">2</b></span>
+    <span class="chip" title="Health"><img src="art/icon-health.webp" alt="Health"><b class="mono" id="tophp"></b></span>
+    <span class="chip" title="Gal"><img src="art/icon-gal.webp" alt="Gal"><b class="mono">47</b></span>
   </div>
-  <div class="hint" id="hint">Pick a Mod, then pick a target</div>
-  <div class="tag">style mockup · placeholder numbers</div>
 
-  <div class="implant">
-    <h4>VIT BALANCE</h4>
-    <div class="vitnum" id="vit"></div>
-    <div class="pips" id="pips"></div>
-    <div class="rate">OVERSPEND TOLL <b>3 HEALTH</b> PER VIT</div>
+  <div class="orb" id="orb" title="Vit: your energy this turn">
+    <img src="art/icon-vit.webp" alt="Vit"><span id="vit"></span>
+  </div>
+  <div class="tollrate" title="Overspending: each Vit you spend beyond your balance costs 3 health">
+    <img class="mini" src="art/icon-vit.webp" alt="1 Vit over"><i>›</i><img src="art/icon-health.webp" alt="health"><b>−3</b>
   </div>
 
   <div class="hand" id="hand"></div>
   <button class="end" id="end">End turn</button>
-  <div class="pile draw" style="left:272px" title="Draw pile: 6 Mods"><i style="transform:translate(0.0px,0.0px)"></i><i style="transform:translate(-1.5px,-2.5px)"></i><i style="transform:translate(-3.0px,-5.0px)"></i><i style="transform:translate(-4.5px,-7.5px)"></i><i style="transform:translate(-6.0px,-10.0px)"></i><i style="transform:translate(-7.5px,-12.5px)"></i><span class="n">6</span><span class="lbl">Draw</span></div>
-  <div class="pile discard" style="right:262px" title="Discard pile: 4 Mods"><i style="transform:translate(0.0px,0.0px) rotate(-4deg)"></i><i style="transform:translate(1.5px,-2.5px) rotate(3deg)"></i><i style="transform:translate(3.0px,-5.0px) rotate(-2deg)"></i><i style="transform:translate(4.5px,-7.5px) rotate(5deg)"></i><span class="n">4</span><span class="lbl">Discard</span></div>
+  <div class="pile draw" style="left:226px" title="Draw pile: 6 Mods"><i style="transform:translate(0.0px,0.0px)"></i><i style="transform:translate(-1.5px,-2.5px)"></i><i style="transform:translate(-3.0px,-5.0px)"></i><i style="transform:translate(-4.5px,-7.5px)"></i><i style="transform:translate(-6.0px,-10.0px)"></i><i style="transform:translate(-7.5px,-12.5px)"></i><span class="n">6</span></div>
+  <div class="pile discard" style="right:262px" title="Discard pile: 4 Mods"><i style="transform:translate(0.0px,0.0px) rotate(-4deg)"></i><i style="transform:translate(1.5px,-2.5px) rotate(3deg)"></i><i style="transform:translate(3.0px,-5.0px) rotate(-2deg)"></i><i style="transform:translate(4.5px,-7.5px) rotate(5deg)"></i><span class="n">4</span></div>
 </div>
 
 <script>
 const TOLL = 3, MAXVIT = 3;
 const S = { vit: 3, hp: 52, maxhp: 60, guard: 0, sel: null,
   enemies: [
-    { id:'hound', name:'Sump Hound', art:'art/enemy-hound.webp', hp:22, max:22, h:230, x:790, intent:{k:'buff', val:'6', tip:'Will gain 6 Guard'}, guard:0 },
-    { id:'enf', name:'Pipe-Arm Enforcer', art:'art/enemy-enforcer.webp', hp:38, max:38, h:370, x:1190, intent:{k:'atk', val:'9', tip:'Will attack you for 9 damage'}, guard:0 },
+    { id:'hound', name:'Sump Hound', art:'art/enemy-hound.webp', hp:22, max:22, h:165, x:860, intent:{k:'buff', val:'6', tip:'Will gain 6 Guard'}, guard:0 },
+    { id:'enf', name:'Pipe-Arm Enforcer', art:'art/enemy-enforcer.webp', hp:38, max:38, h:280, x:1140, intent:{k:'atk', val:'9', tip:'Will attack you for 9 damage'}, guard:0 },
   ],
   hand: [
     { n:'Knuckle Bloom', t:'attack', c:1, art:'art/mod-knuckle.jpg', d:6, txt:'Deal <b>6</b> damage.' },
@@ -195,17 +197,16 @@ const $ = q => document.querySelector(q);
 function toll(c){ return Math.max(0, c.c - Math.max(0, S.vit)) * TOLL; }
 
 function render(){
-  $('#vit').innerHTML = `${S.vit}<small>/${MAXVIT}</small>`;
-  $('#vit').classList.toggle('over', S.vit <= 0);
-  $('#pips').innerHTML = Array.from({length:MAXVIT},(_,i)=>`<i class="${i<S.vit?'on':''}"></i>`).join('');
+  $('#vit').innerHTML = `<span>${S.vit}<small>/${MAXVIT}</small></span>`;
+  $('#orb').classList.toggle('over', S.vit <= 0);
   $('#whp').textContent = `${S.hp} / ${S.maxhp}`; $('#tophp').textContent = `${S.hp}/${S.maxhp}`;
   $('#whpbar').style.width = (100*S.hp/S.maxhp)+'%';
-  $('#wguard').textContent = S.guard ? `GUARD ${S.guard}` : '';
+  $('#wguard').innerHTML = S.guard ? `<img src="art/icon-guard.webp" alt="Guard">${S.guard}` : '';
   $('#enemies').innerHTML = S.enemies.map((e,i)=>`
-    <div class="fighter enemy ${e.hp<=0?'dead':''} ${S.sel!==null&&e.hp>0?'target':''}" data-i="${i}" style="left:${e.x}px">
+    <div class="fighter enemy ${e.hp<=0?'dead':''} ${S.sel!==null&&e.hp>0?'target':''}" data-i="${i}" style="left:${e.x}px" title="${e.name}">
       <div class="intent ${e.intent.k==='buff'?'buff':''}">${ICON[e.intent.k]}<b>${e.intent.val}</b><span class="tip">${e.intent.tip}</span></div>
       <div class="fig" style="height:${e.h}px"><div class="refl"><img src="${e.art}" alt=""></div><img src="${e.art}" alt=""></div><div class="shadow"></div>
-      <div class="plate"><div class="name">${e.name}</div>
+      <div class="plate">
         <div class="hp"><i style="width:${100*Math.max(0,e.hp)/e.max}%"></i><span>${Math.max(0,e.hp)} / ${e.max}</span></div></div>
     </div>`).join('');
   const n = S.hand.length, mid = (n-1)/2;
@@ -213,21 +214,18 @@ function render(){
     const t = toll(c), off = i-mid;
     return `<div class="card ${c.t} ${t?'over':''} ${S.sel===i?'sel':''}" data-i="${i}" style="--r:${off*4}deg;--y:${Math.abs(off)*Math.abs(off)*5}px">
       <div class="art" style="background-image:url(${c.art})"></div>
-      <div class="cost">${c.c}</div><div class="toll">−${t} HEALTH</div>
+      <div class="cost">${c.c}</div><div class="toll"><img src="art/icon-health.webp" alt="health">−${t}</div>
       <div class="body"><div class="type">Mod · ${c.t}</div><h3>${c.n}</h3><p>${c.txt}</p></div></div>`;}).join('');
-  const c = S.sel!==null ? S.hand[S.sel] : null;
-  $('#hint').textContent = !c ? 'Pick a Mod, then pick a target'
-    : (toll(c) ? `Overspending: this will cost you ${toll(c)} health. ` : '') + (c.d && !c.all ? 'Pick a target' : 'Click the Mod again to use it');
 }
 function float(x,y,txt,col){ const f=document.createElement('div'); f.className='float'; f.textContent=txt; f.style.left=x+'px'; f.style.top=y+'px'; if(col) f.style.color=col; $('#stage').appendChild(f); setTimeout(()=>f.remove(),900); }
 function play(i, target){
   const c = S.hand[i], t = toll(c);
   S.vit -= c.c; if (S.vit < 0) S.vit = 0;
-  if (t){ S.hp -= t; float(300,290,'−'+t); }
-  if (c.self){ S.hp -= c.self; float(300,290,'−'+c.self); }
+  if (t){ S.hp -= t; float(350,330,'−'+t); }
+  if (c.self){ S.hp -= c.self; float(350,330,'−'+c.self); }
   if (c.v) S.vit += c.v;
   if (c.g) S.guard += c.g;
-  if (c.d) (c.all ? S.enemies.filter(e=>e.hp>0) : [S.enemies[target]]).forEach(e=>{ e.hp -= c.d; float(e.x+90, 290, '−'+c.d, '#fff'); });
+  if (c.d) (c.all ? S.enemies.filter(e=>e.hp>0) : [S.enemies[target]]).forEach(e=>{ e.hp -= c.d; float(e.x+60, 330, '−'+c.d, '#fff'); });
   S.hand.splice(i,1); S.sel = null; render();
 }
 document.addEventListener('click', ev=>{
