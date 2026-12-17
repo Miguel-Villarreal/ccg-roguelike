@@ -1,0 +1,336 @@
+// Combat rules engine. Pure logic: no DOM, no timers, no Math.random.
+// The browser UI and the headless simulator both drive this same file.
+// All numbers and content come from the data files in /data; nothing here is card-specific.
+
+// ---------- seeded randomness (state lives in the combat state, so runs are reproducible) ----------
+function rand(s) {
+  let t = (s.rngState += 0x6d2b79f5) | 0;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+function shuffle(s, arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rand(s) * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+const byId = (list, id) => {
+  const x = list.find((e) => e.id === id);
+  if (!x) throw new Error(`Unknown id "${id}"`);
+  return x;
+};
+
+// ---------- setup ----------
+export function createCombat(data, { characterId, encounterId, seed = 1 }) {
+  const ch = byId(data.characters, characterId);
+  const enc = byId(data.encounters, encounterId);
+  let uid = 0;
+  const s = {
+    data,
+    rngState: seed | 0,
+    turn: 0,
+    phase: 'player', // 'player' | 'enemy' | 'won' | 'lost'
+    encounter: enc,
+    player: { name: ch.name, art: ch.art, height: ch.height, hp: ch.health, maxHp: ch.health, guard: 0, vit: 0, statuses: {} },
+    enemies: enc.enemies.map((id) => {
+      const d = byId(data.enemies, id);
+      return { def: d, name: d.name, hp: d.health, maxHp: d.health, guard: 0, statuses: {}, intent: null, history: [], step: 0 };
+    }),
+    draw: [],
+    hand: [],
+    discard: [],
+    enemyQueue: [],
+    events: [],
+  };
+  s.draw = shuffle(s, ch.deck.map((id) => ({ uid: uid++, id })));
+  for (const e of s.enemies) chooseIntent(s, e);
+  startPlayerTurn(s);
+  return s;
+}
+
+export const cardOf = (s, inst) => byId(s.data.cards, inst.id);
+const statusDef = (s, id) => byId(s.data.statuses, id);
+const moveOf = (e) => e.def.moves.find((m) => m.id === e.intent);
+const alive = (e) => e.hp > 0;
+const emit = (s, ev) => s.events.push(ev);
+const who = (s, unit) => (unit === s.player ? 'player' : s.enemies.indexOf(unit));
+
+// ---------- damage maths (also used for previews, so what is shown is exactly what happens) ----------
+export function attackDamage(s, source, target, base) {
+  let add = 0, mult = 1;
+  for (const [id, n] of Object.entries(source.statuses)) {
+    const d = statusDef(s, id);
+    if (d.kind === 'attack_add') add += d.value * n;
+    if (d.kind === 'attack_dealt_mult') mult *= d.value;
+  }
+  if (target) for (const id of Object.keys(target.statuses)) {
+    const d = statusDef(s, id);
+    if (d.kind === 'attack_taken_mult') mult *= d.value;
+  }
+  return Math.max(0, Math.floor((base + add) * mult));
+}
+
+function dealDamage(s, source, target, base) {
+  if (!alive(target)) return;
+  const amount = attackDamage(s, source, target, base);
+  const blocked = Math.min(target.guard, amount);
+  target.guard -= blocked;
+  const lost = amount - blocked;
+  target.hp = Math.max(0, target.hp - lost);
+  emit(s, { t: 'damage', who: who(s, target), amount: lost, blocked });
+  if (target.hp === 0) emit(s, { t: 'died', who: who(s, target) });
+}
+
+function loseHealth(s, unit, amount, reason) {
+  if (!alive(unit) || amount <= 0) return;
+  unit.hp = Math.max(0, unit.hp - amount);
+  emit(s, { t: 'lose', who: who(s, unit), amount, reason });
+  if (unit.hp === 0) emit(s, { t: 'died', who: who(s, unit) });
+}
+
+function addStatus(s, unit, id, amount) {
+  if (!alive(unit)) return;
+  statusDef(s, id); // validates the id
+  unit.statuses[id] = (unit.statuses[id] || 0) + amount;
+  emit(s, { t: 'status', who: who(s, unit), status: id, amount });
+}
+
+// ---------- effects: the building blocks every Mod and enemy move is made of ----------
+// Each effect: { do, amount, times?, status?, target? }.
+// target is optional: 'chosen' | 'self' | 'all_enemies' | 'player'. Sensible defaults apply.
+function effectTargets(s, eff, source, chosen, cardTarget) {
+  const fromPlayer = source === s.player;
+  let t = eff.target;
+  if (!t) {
+    const helpful = eff.do === 'guard' || eff.do === 'vit' || eff.do === 'draw' || eff.do === 'lose_health' ||
+      (eff.do === 'status' && statusDef(s, eff.status).good);
+    if (helpful) t = 'self';
+    else if (!fromPlayer) t = 'player';
+    else t = cardTarget === 'all_enemies' ? 'all_enemies' : 'chosen';
+  }
+  if (t === 'self') return [source];
+  if (t === 'player') return [s.player];
+  if (t === 'all_enemies') return s.enemies.filter(alive);
+  return chosen && alive(chosen) ? [chosen] : [];
+}
+
+function resolveEffects(s, effects, source, chosen, cardTarget) {
+  for (const eff of effects) {
+    if (s.player.hp === 0) break;
+    const targets = effectTargets(s, eff, source, chosen, cardTarget);
+    for (let k = 0; k < (eff.times || 1); k++) {
+      for (const tg of targets) {
+        if (eff.do === 'damage') dealDamage(s, source, tg, eff.amount);
+        else if (eff.do === 'guard') { tg.guard += eff.amount; emit(s, { t: 'guard', who: who(s, tg), amount: eff.amount }); }
+        else if (eff.do === 'status') addStatus(s, tg, eff.status, eff.amount);
+        else if (eff.do === 'lose_health') loseHealth(s, tg, eff.amount, 'effect');
+        else if (eff.do === 'vit') { if (tg === s.player) s.player.vit += eff.amount; }
+        else if (eff.do === 'draw') { if (tg === s.player) draw(s, eff.amount); }
+        else throw new Error(`Unknown effect "${eff.do}"`);
+      }
+    }
+  }
+}
+
+// ---------- statuses over time ----------
+function turnStartStatuses(s, unit) {
+  for (const [id, n] of Object.entries(unit.statuses)) {
+    const d = statusDef(s, id);
+    if (d.kind === 'turn_start_damage' && n > 0) loseHealth(s, unit, d.value * n, id);
+  }
+}
+function turnEndStatuses(s, unit) {
+  for (const id of Object.keys(unit.statuses)) {
+    if (statusDef(s, id).decay === 'per_turn') unit.statuses[id] -= 1;
+    if (unit.statuses[id] <= 0) delete unit.statuses[id];
+  }
+}
+
+// ---------- cards and piles ----------
+function draw(s, n) {
+  for (let i = 0; i < n; i++) {
+    if (s.draw.length === 0) {
+      if (s.discard.length === 0) return;
+      s.draw = shuffle(s, s.discard);
+      s.discard = [];
+      emit(s, { t: 'reshuffle' });
+    }
+    s.hand.push(s.draw.pop());
+  }
+}
+
+function startPlayerTurn(s) {
+  const r = s.data.rules;
+  s.turn += 1;
+  s.phase = 'player';
+  if (r.guardExpires) s.player.guard = 0;
+  turnStartStatuses(s, s.player);
+  // The player's timed statuses tick down here, after the enemies have acted, so an intent
+  // number shown during the player's turn is exactly the damage that lands.
+  if (s.turn > 1) turnEndStatuses(s, s.player);
+  if (checkEnd(s)) return;
+  s.player.vit = (r.carryOverVit ? s.player.vit : 0) + r.vitPerTurn;
+  draw(s, r.handSize);
+}
+
+// Health this Mod would cost on top of its Vit price, if played right now.
+export function overspendToll(s, card) {
+  const over = Math.max(0, card.cost - s.player.vit);
+  return over * s.data.rules.overspend.healthPerVit;
+}
+
+export function canPlay(s, handIndex) {
+  if (s.phase !== 'player') return false;
+  const inst = s.hand[handIndex];
+  if (!inst) return false;
+  const card = cardOf(s, inst), o = s.data.rules.overspend;
+  if (card.cost > s.player.vit) {
+    if (!o.enabled) return false;
+    if (!o.canKill && overspendToll(s, card) >= s.player.hp) return false;
+  }
+  return true;
+}
+
+export function validTargets(s, handIndex) {
+  const card = cardOf(s, s.hand[handIndex]);
+  if (card.target !== 'enemy') return [null];
+  return s.enemies.map((e, i) => (alive(e) ? i : -1)).filter((i) => i >= 0);
+}
+
+export function playCard(s, handIndex, targetIndex = null) {
+  if (!canPlay(s, handIndex)) return false;
+  const inst = s.hand[handIndex], card = cardOf(s, inst);
+  let chosen = null;
+  if (card.target === 'enemy') {
+    chosen = s.enemies[targetIndex];
+    if (!chosen || !alive(chosen)) return false;
+  }
+  const toll = overspendToll(s, card);
+  s.player.vit = Math.max(0, s.player.vit - card.cost);
+  s.hand.splice(handIndex, 1);
+  s.discard.push(inst);
+  emit(s, { t: 'play', card: card.id, target: targetIndex });
+  if (toll > 0) loseHealth(s, s.player, toll, 'overspend');
+  resolveEffects(s, card.effects, s.player, chosen, card.target);
+  checkEnd(s);
+  return true;
+}
+
+// ---------- enemies ----------
+function chooseIntent(s, e) {
+  const p = e.def.pattern;
+  let id;
+  if (p.type === 'sequence') {
+    id = p.order[e.step % p.order.length];
+  } else {
+    const max = p.maxRepeat ?? 99;
+    const tail = e.history.slice(-max);
+    const banned = tail.length === max && tail.every((m) => m === tail[0]) ? tail[0] : null;
+    let pool = Object.entries(p.weights).filter(([m, w]) => w > 0 && m !== banned);
+    if (pool.length === 0) pool = Object.entries(p.weights);
+    let roll = rand(s) * pool.reduce((a, [, w]) => a + w, 0);
+    id = pool[pool.length - 1][0];
+    for (const [m, w] of pool) { if ((roll -= w) < 0) { id = m; break; } }
+  }
+  e.step += 1;
+  e.intent = id;
+  e.history.push(id);
+}
+
+// What the player is shown above an enemy: exact numbers, computed with the same maths as the hit itself.
+export function intentView(s, e) {
+  const m = moveOf(e);
+  const parts = [];
+  let value = '';
+  for (const eff of m.effects) {
+    if (eff.do === 'damage') {
+      const n = attackDamage(s, e, s.player, eff.amount), times = eff.times || 1;
+      value = times > 1 ? `${n}×${times}` : `${n}`;
+      parts.push(times > 1 ? `attack you ${times} times for ${n} damage each` : `attack you for ${n} damage`);
+    } else if (eff.do === 'guard') {
+      if (!value) value = `${eff.amount}`;
+      parts.push(`gain ${eff.amount} Guard`);
+    } else if (eff.do === 'status') {
+      const d = statusDef(s, eff.status);
+      if (!value) value = `${eff.amount}`;
+      parts.push(d.good ? `gain ${eff.amount} ${d.name}` : `apply ${eff.amount} ${d.name} to you`);
+    }
+  }
+  return { kind: m.intent, value, name: m.name, text: `${m.name}: will ${parts.join(' and ')}` };
+}
+
+export function endTurn(s) {
+  if (s.phase !== 'player') return false;
+  s.discard.push(...s.hand);
+  s.hand = [];
+  s.phase = 'enemy';
+  s.enemyQueue = s.enemies.map((e, i) => i).filter((i) => alive(s.enemies[i]));
+  emit(s, { t: 'end_turn' });
+  if (s.enemyQueue.length === 0) startPlayerTurn(s);
+  return true;
+}
+
+// Runs one enemy's action. The UI calls this with pauses in between; the simulator just loops.
+// Returns true while more enemies are still to act.
+export function enemyStep(s) {
+  if (s.phase !== 'enemy') return false;
+  const i = s.enemyQueue.shift();
+  const e = s.enemies[i];
+  if (e && alive(e)) {
+    if (s.data.rules.guardExpires) e.guard = 0;
+    turnStartStatuses(s, e);
+    if (alive(e)) {
+      const m = moveOf(e);
+      emit(s, { t: 'move', enemy: i, move: m.id, intent: m.intent });
+      resolveEffects(s, m.effects, e, s.player, null);
+      turnEndStatuses(s, e);
+      chooseIntent(s, e);
+    }
+  }
+  if (checkEnd(s)) return false;
+  if (s.enemyQueue.length === 0) { startPlayerTurn(s); return false; }
+  return true;
+}
+
+function checkEnd(s) {
+  if (s.player.hp <= 0) { s.phase = 'lost'; return true; }
+  if (s.enemies.every((e) => !alive(e))) { s.phase = 'won'; return true; }
+  return false;
+}
+
+// ---------- card text, generated from the effects so it can never disagree with what the Mod does ----------
+// Keywords are wrapped in {braces}; the UI colours them and attaches tooltips.
+export function describeCard(data, card, s = null) {
+  if (card.text) return card.text;
+  const src = s ? s.player : null;
+  const cardAll = card.target === 'all_enemies';
+  const foe = [], other = [];
+  for (const eff of card.effects) {
+    const times = eff.times > 1 ? ` ${eff.times} times` : '';
+    const d = eff.do === 'status' ? byId(data.statuses, eff.status) : null;
+    const onFoes = eff.do === 'damage' || (d && !d.good && eff.target !== 'self');
+    const all = onFoes && (eff.target ? eff.target === 'all_enemies' : cardAll);
+    let text;
+    if (eff.do === 'damage') text = `deal [${src ? attackDamage(s, src, null, eff.amount) : eff.amount}] damage${times}`;
+    else if (eff.do === 'guard') text = `gain [${eff.amount}] {Guard}`;
+    else if (eff.do === 'vit') text = `gain [${eff.amount}] {Vit}`;
+    else if (eff.do === 'lose_health') text = `lose [${eff.amount}] health`;
+    else if (eff.do === 'draw') text = `draw [${eff.amount}]`;
+    else if (d) text = d.good ? `gain [${eff.amount}] {${d.name}}` : `apply [${eff.amount}] {${d.name}}`;
+    else continue;
+    (all ? foe : other).push(text);
+  }
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const out = other.map((t) => cap(t) + '.');
+  if (foe.length) out.unshift(`Every enemy: ${foe.join(', ')}.`);
+  return out.join(' ');
+}
+
+export function keywordText(data, word) {
+  if (data.keywords[word]) return data.keywords[word];
+  const st = data.statuses.find((x) => x.name === word);
+  return st ? st.description : '';
+}

@@ -1,0 +1,4 @@
+{
+  "Guard": "Blocks that much damage. Expires at the start of your next turn.",
+  "Vit": "Your energy. Mods cost Vit. Spend more than you have and you pay in health."
+}

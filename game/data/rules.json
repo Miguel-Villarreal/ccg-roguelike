@@ -1,0 +1,7 @@
+{
+  "vitPerTurn": 3,
+  "handSize": 5,
+  "carryOverVit": false,
+  "overspend": { "enabled": true, "healthPerVit": 3, "canKill": false },
+  "guardExpires": true
+}

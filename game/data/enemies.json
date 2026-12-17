@@ -1,0 +1,16 @@
+[
+  { "id": "sump_hound", "name": "Sump Hound", "art": "art/enemy-hound.webp", "height": 165, "health": 26, "enabled": true,
+    "moves": [
+      { "id": "bite",   "name": "Bite",   "intent": "attack", "effects": [ { "do": "damage", "amount": 6 } ] },
+      { "id": "maul",   "name": "Maul",   "intent": "attack", "effects": [ { "do": "damage", "amount": 4, "times": 2 } ] },
+      { "id": "harden", "name": "Harden", "intent": "guard",  "effects": [ { "do": "guard", "amount": 6 } ] }
+    ],
+    "pattern": { "type": "weighted", "weights": { "bite": 3, "maul": 2, "harden": 2 }, "maxRepeat": 1 } },
+  { "id": "pipe_arm_enforcer", "name": "Pipe-Arm Enforcer", "art": "art/enemy-enforcer.webp", "height": 280, "health": 46, "enabled": true,
+    "moves": [
+      { "id": "swing", "name": "Swing", "intent": "attack", "effects": [ { "do": "damage", "amount": 10 } ] },
+      { "id": "brace", "name": "Brace", "intent": "guard",  "effects": [ { "do": "guard", "amount": 8 } ] },
+      { "id": "crush", "name": "Crush", "intent": "attack", "effects": [ { "do": "damage", "amount": 16 } ] }
+    ],
+    "pattern": { "type": "sequence", "order": [ "swing", "brace", "crush" ] } }
+]

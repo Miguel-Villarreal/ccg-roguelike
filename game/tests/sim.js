@@ -1,0 +1,99 @@
+// Headless check of the rules engine: rule tests plus many automated fights.
+// Run with:  node tests/sim.js      (from the game folder; no install needed)
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import * as C from '../src/engine/combat.js';
+
+const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
+const load = (n) => JSON.parse(readFileSync(join(dir, n + '.json'), 'utf8'));
+const data = Object.fromEntries(['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters', 'characters'].map((n) => [n, load(n)]));
+
+let failed = 0;
+const check = (name, ok, extra = '') => { if (!ok) { failed++; console.log(`FAIL  ${name} ${extra}`); } else console.log(`ok    ${name}`); };
+const fresh = (seed = 1, enc = 'ick_street_pair') => C.createCombat(data, { characterId: 'ward', encounterId: enc, seed });
+const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })); };
+
+// ---- rule tests ----
+{
+  const s = fresh();
+  check('starts with full Vit and a full hand', s.player.vit === data.rules.vitPerTurn && s.hand.length === data.rules.handSize);
+  check('every enemy shows an intent from turn one', s.enemies.every((e) => C.intentView(s, e).value !== ''));
+}
+{
+  const s = fresh(); give(s, 'knuckle_bloom');
+  const hp = s.enemies[1].hp; C.playCard(s, 0, 1);
+  check('attack deals its damage and costs Vit', s.enemies[1].hp === hp - 6 && s.player.vit === 2);
+}
+{
+  const s = fresh(); give(s, 'marrow_spike', 'marrow_spike'); s.player.vit = 1;
+  const hp = s.player.hp, toll = C.overspendToll(s, C.cardOf(s, s.hand[0]));
+  C.playCard(s, 0, 1);
+  check('overspending costs health per missing Vit', toll === 3 && s.player.hp === hp - 3 && s.player.vit === 0);
+  s.player.hp = 6;
+  check('overspend that would kill is not allowed', C.canPlay(s, 0) === false);
+}
+{
+  const s = fresh(); give(s, 'bone_shutter'); C.playCard(s, 0);
+  check('Guard is gained', s.player.guard === 5);
+  s.enemies[0].hp = 0; s.enemies[1].intent = 'swing';
+  const hp = s.player.hp; C.endTurn(s); while (C.enemyStep(s));
+  check('Guard blocks damage, then expires next turn', s.player.hp === hp - (10 - 5) && s.player.guard === 0);
+}
+{
+  const s = fresh(); give(s, 'unhinge', 'knuckle_bloom'); s.player.vit = 4;
+  C.playCard(s, 0);
+  check('hits every enemy and applies Exposed', s.enemies.every((e) => e.hp === e.maxHp - 9 && e.statuses.exposed === 1));
+  const hp = s.enemies[0].hp; C.playCard(s, 0, 0);
+  check('Exposed raises attack damage by half', s.enemies[0].hp === hp - 9);
+}
+{
+  const s = fresh(); s.enemies[0].hp = 0; s.enemies[1].intent = 'swing'; s.player.statuses.exposed = 1;
+  const shown = C.intentView(s, s.enemies[1]).value; const hp = s.player.hp;
+  C.endTurn(s); while (C.enemyStep(s));
+  check('shown intent number equals the damage actually taken', Number(shown) === hp - s.player.hp, `(shown ${shown}, took ${hp - s.player.hp})`);
+}
+{
+  const a = fresh(42), b = fresh(42);
+  check('same seed gives the same fight', JSON.stringify(a.hand) === JSON.stringify(b.hand) && a.enemies[0].intent === b.enemies[0].intent);
+}
+{
+  const text = data.cards.map((c) => C.describeCard(data, c)).join(' ');
+  const words = [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+  check('every keyword used on a Mod has an explanation', words.every((w) => C.keywordText(data, w)), words.join(','));
+}
+
+// ---- automated fights: a simple player that never overspends vs one that overspends freely ----
+function playFight(seed, enc, overspends) {
+  const s = fresh(seed, enc);
+  let guard = 0;
+  while (s.phase === 'player' || s.phase === 'enemy') {
+    if (++guard > 5000) throw new Error('fight did not end');
+    if (s.phase === 'enemy') { C.enemyStep(s); continue; }
+    const incoming = s.enemies.filter((e) => e.hp > 0).reduce((n, e) => {
+      const v = C.intentView(s, e); return n + (v.kind === 'attack' ? v.value.split('×').reduce((a, b) => a * b, 1) : 0); }, 0);
+    let best = -1, bestScore = 0;
+    s.hand.forEach((inst, i) => {
+      if (!C.canPlay(s, i)) return;
+      const c = C.cardOf(s, inst), toll = C.overspendToll(s, c);
+      if (toll > 0 && (!overspends || s.player.hp - toll < 20)) return;
+      let score = c.type === 'guard' ? (incoming > s.player.guard ? 8 : 1) : c.type === 'attack' ? 5 + c.cost : 6;
+      score -= toll;
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    if (best < 0) { C.endTurn(s); continue; }
+    const targets = C.validTargets(s, best);
+    const t = targets[0] === null ? null : targets.reduce((a, b) => (s.enemies[a].hp <= s.enemies[b].hp ? a : b));
+    C.playCard(s, best, t);
+  }
+  return { won: s.phase === 'won', hp: s.player.hp, turns: s.turn };
+}
+console.log('\nAutomated fights (200 seeds each):');
+for (const enc of data.encounters) for (const over of [false, true]) {
+  const runs = Array.from({ length: 200 }, (_, i) => playFight(i + 1, enc.id, over));
+  const wins = runs.filter((r) => r.won);
+  const avg = (xs, f) => (xs.reduce((a, x) => a + f(x), 0) / Math.max(1, xs.length)).toFixed(1);
+  console.log(`  ${enc.name.padEnd(20)} ${over ? 'overspends   ' : 'never over   '} win ${(100 * wins.length / runs.length).toFixed(0).padStart(3)}%   health left ${avg(wins, (r) => r.hp).padStart(5)}   turns ${avg(runs, (r) => r.turns)}`);
+}
+console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed');
+process.exit(failed ? 1 : 0);

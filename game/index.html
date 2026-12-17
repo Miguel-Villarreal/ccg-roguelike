@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deckbuilder prototype</title>
+<meta name="claude:search" content="A playable prototype of a single turn-based card fight from a dark dystopian deckbuilding roguelike. Play cards by clicking or dragging them onto the hero or the enemies, watch a pulse monitor for remaining energy, and overspend energy at the cost of health. Dark neon body-horror look, side-view battle in a slum street.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <div class="bg" id="bg"></div><div class="fog2"></div><div class="fog"></div>
+  <div class="fighter" id="ward" style="left:300px"></div>
+  <div id="enemies"></div>
+  <div class="groundfog"></div><div class="vignette"></div><div class="scan"></div>
+
+  <div class="top">
+    <span class="zone"><b>The Ick</b></span>
+    <span class="sp"></span>
+    <span class="chip" title="Health"><img src="art/icon-health.webp" alt="Health"><b class="mono" id="tophp"></b></span>
+    <span class="chip" title="Gal"><img src="art/icon-gal.webp" alt="Gal"><b class="mono">0</b></span>
+  </div>
+
+  <div class="mon" id="mon" title="Vit: your energy this turn. One beat per Vit.">
+    <svg viewBox="0 0 190 64" preserveAspectRatio="none"><path class="ghost" id="ghost"/><path class="trace" id="trace"/></svg>
+    <i class="dot"></i><span class="num" id="vit"></span>
+  </div>
+  <div class="tollrate" id="tollrate">
+    <svg class="mini" viewBox="0 0 30 16"><path d="M0 9 H9 L12 2 L16 15 L19 9 H30"/></svg><i>›</i><img src="art/icon-health.webp" alt="health"><b id="tollnum"></b>
+  </div>
+
+  <div class="hand" id="hand"></div>
+  <button class="end" id="end">End turn</button>
+  <div class="pile draw" id="drawpile" style="left:264px"></div>
+  <div class="pile discard" id="discardpile" style="right:262px"></div>
+
+  <div class="over-screen" id="over"><div><h2 id="overtitle"></h2><button class="end" id="again">Fight again</button></div></div>
+</div>
+<script type="module" src="src/ui/main.js"></script>
+</body>
+</html>

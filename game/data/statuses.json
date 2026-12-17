@@ -1,0 +1,10 @@
+[
+  { "id": "brawn",   "name": "Brawn",   "kind": "attack_add",        "value": 1,    "decay": "none",     "good": true,
+    "description": "Attacks deal 1 more damage for each Brawn." },
+  { "id": "exposed", "name": "Exposed", "kind": "attack_taken_mult", "value": 1.5,  "decay": "per_turn", "good": false,
+    "description": "Takes 50% more damage from attacks. Lasts one turn per Exposed." },
+  { "id": "feeble",  "name": "Feeble",  "kind": "attack_dealt_mult", "value": 0.75, "decay": "per_turn", "good": false,
+    "description": "Deals 25% less damage with attacks. Lasts one turn per Feeble." },
+  { "id": "bleed",   "name": "Bleed",   "kind": "turn_start_damage", "value": 1,    "decay": "per_turn", "good": false,
+    "description": "At the start of its turn, loses health equal to its Bleed, then Bleed drops by 1." }
+]

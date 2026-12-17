@@ -1,0 +1,5 @@
+[
+  { "id": "ick_street_pair", "name": "Hound and Enforcer", "background": "art/bg-ick-street.jpg", "enemies": [ "sump_hound", "pipe_arm_enforcer" ] },
+  { "id": "ick_lone_enforcer", "name": "Lone Enforcer", "background": "art/bg-ick-street.jpg", "enemies": [ "pipe_arm_enforcer" ] },
+  { "id": "ick_hound_pack", "name": "Hound Pack", "background": "art/bg-ick-street.jpg", "enemies": [ "sump_hound", "sump_hound" ] }
+]

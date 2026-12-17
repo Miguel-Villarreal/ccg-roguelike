@@ -1,0 +1,12 @@
+[
+  { "id": "knuckle_bloom", "name": "Knuckle Bloom", "type": "attack",  "cost": 1, "target": "enemy", "art": "art/mod-knuckle.jpg", "enabled": true,
+    "effects": [ { "do": "damage", "amount": 6 } ] },
+  { "id": "bone_shutter",  "name": "Bone Shutter",  "type": "guard",   "cost": 1, "target": "self",  "art": "art/mod-shutter.jpg", "enabled": true,
+    "effects": [ { "do": "guard", "amount": 5 } ] },
+  { "id": "marrow_spike",  "name": "Marrow Spike",  "type": "attack",  "cost": 2, "target": "enemy", "art": "art/mod-spike.jpg", "enabled": true,
+    "effects": [ { "do": "damage", "amount": 14 } ] },
+  { "id": "gland_surge",   "name": "Gland Surge",   "type": "utility", "cost": 0, "target": "self",  "art": "art/mod-gland.jpg", "enabled": true,
+    "effects": [ { "do": "vit", "amount": 1 }, { "do": "lose_health", "amount": 2 } ] },
+  { "id": "unhinge",       "name": "Unhinge",       "type": "attack",  "cost": 3, "target": "all_enemies", "art": "art/mod-unhinge.jpg", "enabled": true,
+    "effects": [ { "do": "damage", "amount": 9 }, { "do": "status", "status": "exposed", "amount": 1 } ] }
+]

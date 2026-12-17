@@ -87,19 +87,54 @@ An editor page inside the game, with no code needed:
 - The toolset must grow with every new mechanic or overhaul.
 
 ## 4. Technical setup and conventions
-- **Prototype first**, playable in the browser, plain web files, no compile step. Decision on Steam/PC port comes at the end.
-- **Content is data.** All cards, enemies, encounters, items, statuses and characters live in plain data files, separate from the rules code. Content must survive adding, removing and overhauling mechanics.
-- **One rules engine** shared by the game and a graphics-free simulator, so simulated runs test the real game.
-- **Balance testing (later):** a comprehensive suite that simulates many varied runs to find over- and underpowered cards, items and mechanics. How much balancing is conversational versus manual is to be discussed once fundamentals are in.
+- **Prototype first**, playable in the browser, plain web files, no compile step and no dependencies to install. Decision on Steam/PC port comes at the end.
 - **Code home:** private GitHub repo `Miguel-Villarreal/ccg-roguelike`, saved to the project so new threads start with it. Keep any local working copy outside Google Drive synced folders, since Drive sync can corrupt git folders.
 - **Models:** Fable for technical work, design and balance; Opus 5.5 for smaller tasks.
 
+### 4.1 Layout of the repo
+```
+DESIGN.md            this file
+CLAUDE.md            tells Claude threads to read DESIGN.md first
+docs/references/     Miguel's style reference images
+mockups/combat/      the approved static style mockup (kept for reference)
+game/                the actual game
+  index.html, style.css
+  data/              ALL content and tunable numbers, as JSON (see 4.3)
+  art/               images used by the game
+  src/engine/combat.js   the rules engine: pure logic, no screen code, seeded randomness
+  src/ui/main.js         the combat screen: draws engine state, sends player actions to it
+  tests/sim.js           rule checks plus automated fights, run with Node
+```
+
+### 4.2 How to run it
+- **Easiest:** the private page shared with Miguel (link in project memory and the thread). A thread republishes it after changes.
+- **Locally:** the game loads its data files, so it must be served, not opened by double-click. In a terminal inside `game/`: `python -m http.server 8000`, then open `http://localhost:8000`. The VS Code "Live Server" extension also works.
+- Add `?seed=123` to the address to replay the exact same fight, and `?encounter=ick_hound_pack` to pick an encounter by id.
+- **Checks:** `node tests/sim.js` inside `game/` (Node 18 or newer, nothing to install). It runs the rule tests and 200 automated fights per encounter, with and without overspending, and prints win rates. Run it after every engine or data change.
+
+### 4.3 Conventions
+- **Content is data.** Every Mod, enemy, encounter, status, keyword, character and rule value lives in `game/data/*.json`. The engine has no card-specific or enemy-specific code. The tweaking toolset will be an editor for these files.
+- **Effects are building blocks.** A Mod or enemy move is a list of effects: `{ "do": "damage" | "guard" | "status" | "vit" | "lose_health" | "draw", "amount": n, "times"?: n, "status"?: id, "target"?: "chosen" | "self" | "all_enemies" | "player" }`. A new mechanic means adding one new `do` block (or status `kind`) in `combat.js`, a test for it in `sim.js`, and a line here.
+- **Status kinds** (in `statuses.json`): `attack_add`, `attack_dealt_mult`, `attack_taken_mult`, `turn_start_damage`; `decay` is `per_turn` or `none`. Current statuses: Brawn, Exposed, Feeble, Bleed (only Exposed is used by a Mod so far).
+- **Enemy patterns:** `sequence` (fixed order, loops) or `weighted` (seeded random pick with `maxRepeat`). The next move is always chosen ahead of time and shown.
+- **Perfect information is enforced in code:** intent numbers and card text are computed by the same function that applies the damage (`attackDamage`), and a test checks that the shown number equals the damage taken. Timed statuses on the player tick down at the start of the player's turn, after enemies act, for the same reason.
+- **Card text is generated** from the effects (`describeCard`), so it cannot disagree with what a Mod does. Keywords come out in `{braces}`; the UI colours them and builds the tooltip from `keywords.json` or the status description. A Mod may carry a hand-written `text` to override.
+- **One rules engine** is shared by the game and the simulator, so simulated fights test the real game. The UI never changes numbers itself.
+- **Balance testing (later):** grow `tests/sim.js` into the full run simulator with varied player styles. How much balancing is conversational versus manual is still to be discussed with Miguel.
+
 ## 5. Current tasks and objectives
-1. Aesthetic: Miguel likes the character and enemy art, the UI and the card design (2026-12-17). Confirm the grounded scene, then treat the mockup as the UI style baseline.
-2. Starting turn rules approved by Miguel (2026-12-17), all to be editable values: draw 5 per turn and discard unplayed Mods at end of turn; 3 Vit per turn, no carry-over; Overspend costs 3 health per Vit; Guard expires at the start of your next turn; empty draw pile reshuffles the discard pile. Still open: upgrades, card removal.
-3. Build the first playable prototype and the first version of the tweaking toolset.
+Done so far: foundations, art route, UI baseline, and a first playable single fight (engine, data files, combat screen, checks).
+
+Next, in order:
+1. Miguel plays the first fight and gives feedback on feel and rules.
+2. Tweaking toolset, first version: an in-game editor for `game/data/*.json` (Mods, enemies, encounters, statuses, keywords, rules), with a "playtest this fight" button. Needs a decision on how edits get saved back to the repo.
+3. Fill out content to the agreed starting amounts (about 25 Mods, 6 enemies, 2 elites, 1 boss, 8 passive items, 6 statuses), with art for each. Painted icons are still needed for enemy intents other than attack and guard, and for status badges (currently small text pills).
+4. The run layer: branching map of the Ick, Gal rewards (buy one Mod or keep the Gal), shops, rest stops, events, boss.
+5. Full run simulator and balance reports.
+Still open: card upgrades, card removal, names for passive items and for Overspend, game title.
 
 ## 6. Changelog
+- **2026-12-17** — First playable fight built in `game/`: data-driven rules engine, combat screen wired to it, rule checks and automated fights. Input by click or drag. Repo layout and conventions documented in section 4.
 - **2026-12-17** — Mockup: Vit orb replaced by a pulse monitor; coloured keywords with hover tooltips added (Guard).
 - **2026-12-17** — Mockup: painted icons for intents, Vit, health and Gal; text stripped from the combat screen; fighters made smaller; turn rules approved.
 - **2026-12-17** — Complexity decided (approachable first). UI baseline approved; mockup now has stacked draw/discard piles and icon intents.

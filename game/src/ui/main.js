@@ -1,0 +1,226 @@
+// Combat screen. Draws whatever the rules engine says and sends the player's actions to it.
+// No rules live here: if a number is on screen, it came from src/engine/combat.js.
+import * as C from '../engine/combat.js';
+
+const $ = (q) => document.querySelector(q);
+const stage = $('#stage');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const FILES = ['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters', 'characters'];
+
+let data, s, sel = null, busy = false;
+const params = new URLSearchParams(location.search);
+
+async function boot() {
+  const loaded = await Promise.all(FILES.map((n) => fetch(`data/${n}.json`).then((r) => r.json())));
+  data = Object.fromEntries(FILES.map((n, i) => [n, loaded[i]]));
+  newFight();
+}
+
+function newFight() {
+  const seed = Number(params.get('seed')) || Math.floor(Math.random() * 1e9);
+  const encounterId = params.get('encounter') || data.encounters[0].id;
+  s = C.createCombat(data, { characterId: data.characters[0].id, encounterId, seed });
+  s.events.length = 0;
+  sel = null; busy = false;
+  $('#bg').style.backgroundImage = `url(${s.encounter.background})`;
+  $('#over').className = 'over-screen';
+  render();
+}
+
+// ---------- drawing ----------
+const ICON = { attack: 'art/icon-attack.webp', guard: 'art/icon-guard.webp' };
+const enemyX = (i, n) => (n === 1 ? 1040 : n === 2 ? [860, 1140][i] : 760 + i * (560 / (n - 1)));
+
+function ecg(n) { // one heartbeat spike per Vit; flat line at zero
+  let d = 'M0 34', x = 8;
+  const step = 150 / Math.max(n, 3);
+  for (let i = 0; i < n; i++) {
+    d += ` H${x + step * 0.3} l4 -5 l4 5 l5 0 l4 9 l6 -36 l6 40 l4 -13 l6 0 l5 -7 l6 7`;
+    x += step;
+  }
+  return d + ' H190';
+}
+
+function statusBadges(unit) {
+  const items = Object.entries(unit.statuses).map(([id, n]) => {
+    const d = data.statuses.find((x) => x.id === id);
+    return `<span class="st ${d.good ? 'good' : ''}" title="${d.name}: ${d.description}">${d.name} ${n}</span>`;
+  });
+  return items.length ? `<div class="sts">${items.join('')}</div>` : '';
+}
+
+function figure(art, height) {
+  return `<div class="fig" style="height:${height}px"><div class="refl"><img src="${art}" alt=""></div><img src="${art}" alt="" draggable="false"></div><div class="shadow"></div>`;
+}
+const hpBar = (u) => `<div class="hp"><i style="width:${(100 * u.hp) / u.maxHp}%"></i><span>${u.hp} / ${u.maxHp}</span></div>`;
+const guardBadge = (u, cls = '') => (u.guard ? `<span class="gd ${cls}"><img src="art/icon-guard.webp" alt="Guard">${u.guard}</span>` : '');
+
+function cardText(card) {
+  const used = [];
+  const html = C.describeCard(data, card, s)
+    .replace(/\[([^\]]+)\]/g, '<span class="num">$1</span>')
+    .replace(/\{(\w+)\}/g, (_, k) => { if (!used.includes(k)) used.push(k); return `<span class="kw">${k}</span>`; });
+  const tips = used.length
+    ? `<div class="tips">${used.map((k) => `<div class="tipbox"><h5>${k}</h5><p>${C.keywordText(data, k)}</p></div>`).join('')}</div>` : '';
+  return { html, tips };
+}
+
+function pile(el, n, discard) {
+  const layers = Math.min(6, Math.max(n ? 1 : 0, Math.ceil(n / 2)));
+  const tilt = [-4, 3, -2, 5, -3, 2];
+  let h = '';
+  for (let k = 0; k < layers; k++) h += `<i style="transform:translate(${(discard ? 1 : -1) * k * 1.5}px,${-k * 2.5}px)${discard ? ` rotate(${tilt[k]}deg)` : ''}"></i>`;
+  el.innerHTML = h + `<span class="n">${n}</span>`;
+  el.title = `${discard ? 'Discard' : 'Draw'} pile: ${n}`;
+}
+
+function render() {
+  const p = s.player, rate = data.rules.overspend.healthPerVit;
+  $('#vit').innerHTML = `${p.vit}<small>/${data.rules.vitPerTurn}</small>`;
+  $('#mon').className = 'mon' + (p.vit <= 0 ? ' over' : p.vit === 1 ? ' v1' : p.vit === 2 ? ' v2' : '');
+  const d = ecg(p.vit); $('#trace').setAttribute('d', d); $('#ghost').setAttribute('d', d);
+  $('#tollnum').textContent = `−${rate}`;
+  $('#tollrate').title = `Overspending: each Vit you spend beyond your balance costs ${rate} health`;
+  $('#tollrate').style.display = data.rules.overspend.enabled ? '' : 'none';
+  $('#tophp').textContent = `${p.hp}/${p.maxHp}`;
+
+  const ward = $('#ward');
+  ward.title = p.name;
+  ward.innerHTML = `${figure(p.art, p.height)}<div class="plate">${hpBar(p)}${guardBadge(p)}${statusBadges(p)}</div>`;
+
+  const n = s.enemies.length;
+  $('#enemies').innerHTML = s.enemies.map((e, i) => {
+    const iv = e.hp > 0 ? C.intentView(s, e) : null;
+    const intent = iv ? `<div class="intent ${iv.kind === 'attack' ? '' : 'buff'}"><img src="${ICON[iv.kind] || ICON.attack}" alt="${iv.kind}"><b>${iv.value}</b><span class="tip">${iv.text}</span></div>` : '';
+    return `<div class="fighter enemy ${e.hp <= 0 ? 'dead' : ''}" data-i="${i}" style="left:${enemyX(i, n)}px" title="${e.name}">
+      ${intent}${figure(e.def.art, e.def.height)}
+      <div class="plate">${hpBar(e)}${guardBadge(e, 'e')}${statusBadges(e)}</div></div>`;
+  }).join('');
+
+  const h = s.hand.length, mid = (h - 1) / 2;
+  $('#hand').innerHTML = s.hand.map((inst, i) => {
+    const c = C.cardOf(s, inst), toll = C.overspendToll(s, c), off = i - mid, t = cardText(c), ok = C.canPlay(s, i);
+    return `<div class="card ${c.type} ${toll ? 'over' : ''} ${sel === i ? 'sel' : ''} ${off > 0 ? 'flip' : ''} ${ok ? '' : 'locked'}" data-i="${i}" style="--r:${off * 4}deg;--y:${off * off * 5}px">
+      <div class="art" style="background-image:url(${c.art})"></div>
+      <div class="cost">${c.cost}</div><div class="toll"><img src="art/icon-health.webp" alt="health">−${toll}</div>
+      <div class="body"><div class="type">Mod · ${c.type}</div><h3>${c.name}</h3><p>${t.html}</p></div>${t.tips}</div>`;
+  }).join('');
+
+  pile($('#drawpile'), s.draw.length, false);
+  pile($('#discardpile'), s.discard.length, true);
+  $('#end').disabled = busy || s.phase !== 'player';
+
+  if (s.phase === 'won' || s.phase === 'lost') {
+    $('#overtitle').textContent = s.phase === 'won' ? 'Fight won' : 'You died';
+    $('#over').className = `over-screen show ${s.phase}`;
+  }
+}
+
+// ---------- feedback: floating numbers and hit shakes, driven by the engine's event list ----------
+function unitEl(w) { return w === 'player' ? $('#ward') : document.querySelector(`.enemy[data-i="${w}"]`); }
+function float(w, txt, cls = '') {
+  const el = unitEl(w); if (!el) return;
+  const k = stage.getBoundingClientRect().width / 1600, r = el.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+  const f = document.createElement('div');
+  f.className = `float ${cls}`; f.textContent = txt;
+  f.style.left = `${(r.left - sr.left + r.width / 2) / k - 20 + (Math.random() * 30 - 15)}px`;
+  f.style.top = `${(r.top - sr.top) / k + 40}px`;
+  if (w !== 'player' && !cls) f.style.color = '#fff';
+  stage.appendChild(f); setTimeout(() => f.remove(), 900);
+}
+function showEvents() {
+  for (const ev of s.events.splice(0)) {
+    if (ev.t === 'damage') {
+      if (ev.amount > 0) { float(ev.who, `−${ev.amount}`); const el = unitEl(ev.who); if (el) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); } }
+      else if (ev.blocked > 0) float(ev.who, 'blocked', 'block');
+    } else if (ev.t === 'lose') float(ev.who, `−${ev.amount}`);
+  }
+}
+function after() { render(); showEvents(); }
+
+// ---------- actions ----------
+function play(i, target) {
+  if (busy) return;
+  const ok = C.playCard(s, i, target);
+  sel = null; setAim(null);
+  if (ok) after(); else render();
+}
+
+async function endTurn() {
+  if (busy || s.phase !== 'player') return;
+  busy = true; sel = null; setAim(null);
+  C.endTurn(s); after();
+  while (s.phase === 'enemy') {
+    await sleep(450);
+    const i = s.enemyQueue[0], el = unitEl(i);
+    if (el) el.classList.add('lunge-l');
+    await sleep(170);
+    C.enemyStep(s);
+    after();
+  }
+  await sleep(250);
+  busy = false; render();
+}
+
+// ---------- input: click a Mod then a target, or drag a Mod onto a target ----------
+const aimOf = (c) => (!c ? '' : c.target === 'enemy' ? 'enemy' : c.target === 'all_enemies' ? 'all' : 'self');
+function setAim(c) { stage.dataset.aim = aimOf(c); stage.classList.remove('hot'); }
+function hitTest(c, x, y) {
+  const el = document.elementFromPoint(x, y); if (!el) return { ok: false };
+  const en = el.closest('.enemy'), me = el.closest('#ward'), aim = aimOf(c);
+  if (aim === 'enemy') return en && s.enemies[+en.dataset.i].hp > 0 ? { ok: true, target: +en.dataset.i, el: en } : { ok: false };
+  if (aim === 'all') return en || me ? { ok: true } : { ok: false };
+  return me ? { ok: true } : { ok: false };
+}
+let drag = null;
+document.addEventListener('pointerdown', (ev) => {
+  const card = ev.target.closest('.card');
+  if (!card || busy || s.phase !== 'player') return;
+  drag = { el: card, i: +card.dataset.i, x: ev.clientX, y: ev.clientY, moved: false };
+});
+document.addEventListener('pointermove', (ev) => {
+  if (!drag) return;
+  const k = stage.getBoundingClientRect().width / 1600, dx = (ev.clientX - drag.x) / k, dy = (ev.clientY - drag.y) / k;
+  if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+  const c = C.cardOf(s, s.hand[drag.i]);
+  if (!drag.moved) {
+    if (!C.canPlay(s, drag.i)) { drag = null; return; }
+    drag.moved = true; sel = null; drag.el.classList.remove('sel'); drag.el.classList.add('drag'); setAim(c);
+  }
+  drag.el.style.transform = `translate(${dx}px,${dy - 30}px) scale(.82)`;
+  const h = hitTest(c, ev.clientX, ev.clientY);
+  document.querySelectorAll('.enemy.hot').forEach((e) => e.classList.remove('hot'));
+  stage.classList.toggle('hot', h.ok && aimOf(c) !== 'enemy');
+  if (h.ok && h.el) h.el.classList.add('hot');
+});
+document.addEventListener('pointerup', (ev) => {
+  if (drag && drag.moved) {
+    const c = C.cardOf(s, s.hand[drag.i]), h = hitTest(c, ev.clientX, ev.clientY), i = drag.i; drag = null;
+    setAim(null);
+    if (h.ok) play(i, h.target ?? null); else render();
+    return;
+  }
+  const wasCard = drag; drag = null;
+  if (ev.target.id === 'again') { newFight(); return; }
+  if (ev.target.id === 'end') { endTurn(); return; }
+  if (busy || s.phase !== 'player') return;
+  const card = ev.target.closest('.card'), en = ev.target.closest('.enemy'), me = ev.target.closest('#ward');
+  const c = sel !== null ? C.cardOf(s, s.hand[sel]) : null;
+  if (card && wasCard) {
+    const i = +card.dataset.i;
+    if (!C.canPlay(s, i)) return;
+    if (sel === i) { if (aimOf(c) !== 'enemy') play(i, null); else { sel = null; setAim(null); render(); } }
+    else { sel = i; setAim(C.cardOf(s, s.hand[i])); render(); }
+  } else if (c && (en || me)) {
+    const h = hitTest(c, ev.clientX, ev.clientY); if (h.ok) play(sel, h.target ?? null);
+  } else if (c) { sel = null; setAim(null); render(); }
+});
+document.addEventListener('pointercancel', () => { if (drag) { drag = null; setAim(null); render(); } });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'e' || ev.key === 'E') endTurn(); });
+
+function fit() { const k = Math.min(innerWidth / 1600, innerHeight / 900); stage.style.transform = `translate(-50%,-50%) scale(${k})`; }
+addEventListener('resize', fit); fit();
+
+// test hook so automated browser checks can drive the game
+window.__game = { get state() { return s; }, C, play, endTurn, render };
+boot();

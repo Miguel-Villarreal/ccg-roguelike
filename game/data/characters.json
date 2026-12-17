@@ -1,0 +1,6 @@
+[
+  { "id": "ward", "name": "The Ward", "art": "art/hero-ward.webp", "height": 290, "health": 60,
+    "deck": [ "knuckle_bloom", "knuckle_bloom", "knuckle_bloom", "knuckle_bloom",
+              "bone_shutter", "bone_shutter", "bone_shutter", "bone_shutter",
+              "marrow_spike", "gland_surge", "unhinge" ] }
+]
