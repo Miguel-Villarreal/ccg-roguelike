@@ -58,10 +58,11 @@ Reference images are in `docs/references/`. They are mood and style references o
 - **Combat screen:** side view, hero on the left and enemies on the right, the genre-standard layout.
 - **The Ick** (`ick-environment-mood.png`): dark and dingy undercity. Sickly green haze, towering silhouettes, pipes and ironwork, small lit windows, almost no sky.
 - **UI style:** Open, defined after the above.
-- **How art gets made:** Open (awaiting Miguel).
+- **How art gets made:** Decided: AI-generated art from one fixed style recipe so everything matches, aiming to look attractive from the start; all art gets a heavy polish pass at the end (Miguel may get Midjourney then). The Canva connector image generator is under test (first three tests 2026-12-17: a Mod, an enemy, the Ick background). Known limit: the connector returns only small previews to Claude; full-size files need an export step that is not worked out yet.
+- **Style recipe (draft, used for the tests):** "Painterly digital illustration for a dark card game. [SUBJECT]. Near-black background. Lit only by saturated neon rim light in magenta, violet and hot orange with acid green accents. Loose expressive brush strokes, strong silhouette, slight chromatic aberration glow at the edges. Body horror, visceral, grim. No text, no border, no frame."
 
 ### 2.6 Still to decide
-- **UI style and art production method** — Open.
+- **UI style** — Open.
 - **Complexity level** (approachable versus crunchy) — Open.
 - Other combat details (block or defence model, hand size and draw, card upgrades, card removal, deck exhaust rules) — Open.
 - Name for passive items, final name for Overspend, game title — Open.
@@ -90,7 +91,7 @@ An editor page inside the game, with no code needed:
 - **Models:** Fable for technical work, design and balance; Opus 5.5 for smaller tasks.
 
 ## 5. Current tasks and objectives
-1. Finish the aesthetic: art production method, UI style, a style mockup of the combat screen.
+1. Finish the aesthetic: Miguel's verdict on the Canva art tests, full-size export, UI style, a style mockup of the combat screen.
 2. Decide complexity level and remaining combat details.
 3. Build the first playable prototype and the first version of the tweaking toolset.
 
