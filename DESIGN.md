@@ -93,7 +93,7 @@ An editor page inside the game, with no code needed:
 Open it from the game with the **Workshop** button in the top bar (or the W key, or `?workshop` in the address).
 - Tabs: Mods, Enemies, Fights, Statuses, Character, Keywords, Rules. Each list item has a form; an amber dot marks items changed from the original.
 - Mods: name, type, Vit cost, aim, picture, available toggle, a list of effects from dropdowns (deal damage, gain Guard, apply a status, gain Vit, lose health, draw), optional custom text, and a live card preview.
-- Enemies: health, size, picture, moves (each a list of effects plus the intent icon shown), and how the next move is picked (fixed order or weighted chances with a repeat limit).
+- Enemies: health, size, picture, moves (each a list of effects plus the intent icon shown: attack, guard, buff or debuff; `ICON` in `main.js` and `INTENTS` in `editor.js` list them, more to be added as needed), and how the next move is picked (fixed order or weighted chances with a repeat limit).
 - Fights: one to three enemies and a background. Character: health, size, picture, starting deck counts. Rules: Vit per turn, hand size, carry-over, Guard expiry, Overspend on/off, toll and lethality.
 - New, Duplicate, Delete (blocked while something still uses the item) and Restore original.
 - **Playtest** closes the Workshop and starts the chosen fight with the edited content. A red bar lists problems in plain language and blocks Playtest until they are fixed (`validate()` in `content.js`).
@@ -154,14 +154,15 @@ game/                the actual game
 Done so far: foundations, art route, UI baseline, a first playable single fight (engine, data files, combat screen, checks), and the Workshop version 1 (section 3.1).
 
 Next, in order:
-1. Miguel tries the Workshop and gives feedback. Saving to the shared page's database has not been confirmed by a real session yet: check with `db_list` after his first edits.
+1. Miguel tries the Workshop and gives feedback (saving to the shared page's database is confirmed working). Note that an item he has edited overrides the shipped version entirely, so later changes to that item in `data/` stay hidden from him until he restores the original or his edits are synced.
 2. Workshop follow-ups as mechanics arrive: passive items tab, conditions on effects, a way to add pictures.
-3. Fill out content to the agreed starting amounts (about 25 Mods, 6 enemies, 2 elites, 1 boss, 8 passive items, 6 statuses), with art for each. Painted icons are still needed for enemy intents other than attack and guard, and for status badges (currently small text pills).
+3. Fill out content to the agreed starting amounts (about 25 Mods, 6 enemies, 2 elites, 1 boss, 8 passive items, 6 statuses), with art for each. Painted icons are still needed for status badges (currently small text pills).
 4. The run layer: branching map of the Ick, Gal rewards (buy one Mod or keep the Gal), shops, rest stops, events, boss.
 5. Full run simulator and balance reports.
 Still open: card upgrades, card removal, names for passive items and for Overspend, game title.
 
 ## 6. Changelog
+- **2026-12-17** — Two more painted intent icons: buff (green arrowhead, an enemy strengthening itself or an ally) and debuff (violet skull, an enemy weakening the Ward). Selectable per move in the Workshop. Sump Hound gained Snarl (2 Feeble) and the Enforcer gained Rile (2 Brawn) to show them. Saving Workshop edits to the shared page's database confirmed working.
 - **2026-12-17** — Workshop version 1 built: in-game no-code editor for Mods, enemies, fights, statuses, character, keywords and rules, with validation, card preview and Playtest. Edits are saved as an overlay (page database or browser) and copied into the repo with `tools/apply-edits.mjs`.
 - **2026-12-17** — Game: enemy multi-hit moves play hit by hit; Guard shown as a blue health bar with its amount beside it.
 - **2026-12-17** — Game: self Mods can be dropped on any fighter; draw and discard piles are clickable and open a viewer (draw pile order hidden).

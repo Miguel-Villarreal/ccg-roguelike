@@ -3,14 +3,16 @@
     "moves": [
       { "id": "bite",   "name": "Bite",   "intent": "attack", "effects": [ { "do": "damage", "amount": 6 } ] },
       { "id": "maul",   "name": "Maul",   "intent": "attack", "effects": [ { "do": "damage", "amount": 4, "times": 2 } ] },
-      { "id": "harden", "name": "Harden", "intent": "guard",  "effects": [ { "do": "guard", "amount": 6 } ] }
+      { "id": "harden", "name": "Harden", "intent": "guard",  "effects": [ { "do": "guard", "amount": 6 } ] },
+      { "id": "snarl",  "name": "Snarl",  "intent": "debuff", "effects": [ { "do": "status", "status": "feeble", "amount": 2 } ] }
     ],
-    "pattern": { "type": "weighted", "weights": { "bite": 3, "maul": 2, "harden": 2 }, "maxRepeat": 1 } },
+    "pattern": { "type": "weighted", "weights": { "bite": 3, "maul": 2, "harden": 2, "snarl": 1 }, "maxRepeat": 1 } },
   { "id": "pipe_arm_enforcer", "name": "Pipe-Arm Enforcer", "art": "art/enemy-enforcer.webp", "height": 280, "health": 46, "enabled": true,
     "moves": [
       { "id": "swing", "name": "Swing", "intent": "attack", "effects": [ { "do": "damage", "amount": 10 } ] },
       { "id": "brace", "name": "Brace", "intent": "guard",  "effects": [ { "do": "guard", "amount": 8 } ] },
-      { "id": "crush", "name": "Crush", "intent": "attack", "effects": [ { "do": "damage", "amount": 16 } ] }
+      { "id": "crush", "name": "Crush", "intent": "attack", "effects": [ { "do": "damage", "amount": 16 } ] },
+      { "id": "rile",  "name": "Rile",  "intent": "buff",   "effects": [ { "do": "status", "status": "brawn", "amount": 2 } ] }
     ],
-    "pattern": { "type": "sequence", "order": [ "swing", "brace", "crush" ] } }
+    "pattern": { "type": "sequence", "order": [ "swing", "brace", "crush", "rile" ] } }
 ]

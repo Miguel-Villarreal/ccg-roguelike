@@ -54,7 +54,7 @@ function openWorkshop() {
 }
 
 // ---------- drawing ----------
-const ICON = { attack: 'art/icon-attack.webp', guard: 'art/icon-guard.webp' };
+const ICON = { attack: 'art/icon-attack.webp', guard: 'art/icon-guard.webp', buff: 'art/icon-buff.webp', debuff: 'art/icon-debuff.webp' };
 const enemyX = (i, n) => (n === 1 ? 1040 : n === 2 ? [860, 1140][i] : 760 + i * (560 / (n - 1)));
 
 function ecg(n) { // one heartbeat spike per Vit; flat line at zero
@@ -138,7 +138,7 @@ function render() {
   const n = s.enemies.length;
   $('#enemies').innerHTML = s.enemies.map((e, i) => {
     const iv = i === acting ? actingIntent : e.hp > 0 ? C.intentView(s, e) : null;
-    const intent = iv ? `<div class="intent ${iv.kind === 'attack' ? '' : 'buff'}"><img src="${ICON[iv.kind] || ICON.attack}" alt="${iv.kind}"><b>${iv.value}</b><span class="tip">${iv.text}</span></div>` : '';
+    const intent = iv ? `<div class="intent k-${iv.kind} ${iv.kind === 'attack' ? '' : 'buff'}"><img src="${ICON[iv.kind] || ICON.attack}" alt="${iv.kind}"><b>${iv.value}</b><span class="tip">${iv.text}</span></div>` : '';
     return `<div class="fighter enemy ${e.hp <= 0 ? 'dead' : ''}" data-i="${i}" style="left:${enemyX(i, n)}px" title="${e.name}">
       ${intent}${figure(e.def.art, e.def.height)}
       <div class="plate">${hpBar(e)}${guardBadge(e)}${statusBadges(e)}</div></div>`;
