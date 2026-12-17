@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Combat style mockup</title>
+<style>
+  :root{
+    --ink:#07090b; --panel:#0d1316; --line:#24343a;
+    --haze:#9dff4a; --vit:#3df2d0; --hurt:#ff2e63; --gal:#ffb238; --violet:#a45cff;
+    --text:#d9e6e2; --dim:#7f928f;
+    --display:"Bahnschrift","DIN Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;
+    --mono:"Cascadia Mono","Consolas","SF Mono","Menlo",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:#000;color:var(--text);font-family:var(--display);overflow:hidden}
+  #stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center;overflow:hidden;background:var(--ink);user-select:none}
+
+  /* ---------- backdrop ---------- */
+  .bg{position:absolute;inset:-20px;background:url(art/bg-ick.png) center/cover;filter:saturate(1.05) brightness(.8)}
+  .fog{position:absolute;inset:0;pointer-events:none;
+    background:
+      radial-gradient(60% 45% at 50% 38%, rgba(157,255,74,.16), transparent 70%),
+      linear-gradient(180deg, rgba(7,9,11,.55) 0%, transparent 22%, transparent 55%, rgba(7,9,11,.92) 82%, #07090b 100%);}
+  .fog2{position:absolute;left:-50%;top:35%;width:200%;height:40%;pointer-events:none;opacity:.5;
+    background:radial-gradient(closest-side, rgba(157,255,74,.13), transparent) 0 0/50% 100%;
+    animation:drift 40s linear infinite}
+  @keyframes drift{to{transform:translateX(25%)}}
+  .vignette{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 260px 60px #000}
+  .scan{position:absolute;inset:0;pointer-events:none;opacity:.07;background:repeating-linear-gradient(0deg,#fff 0 1px,transparent 1px 4px)}
+
+  /* ---------- top bar ---------- */
+  .top{position:absolute;left:0;right:0;top:0;height:54px;display:flex;align-items:center;gap:28px;padding:0 26px;
+    background:linear-gradient(180deg,rgba(7,9,11,.95),rgba(7,9,11,.55));border-bottom:1px solid var(--line);letter-spacing:.12em;text-transform:uppercase;font-size:17px}
+  .top b{font-weight:600}
+  .top .zone{color:var(--haze)}
+  .top .sp{flex:1}
+  .chip{display:flex;align-items:center;gap:8px}
+  .dot{width:10px;height:10px;border-radius:50%}
+  .mono{font-family:var(--mono);letter-spacing:0}
+
+  /* ---------- fighters ---------- */
+  .fighter{position:absolute;bottom:310px;display:flex;flex-direction:column;align-items:center}
+  .fighter .fig{position:relative;display:flex;align-items:flex-end;justify-content:center}
+  .fighter .fig::before{content:"";position:absolute;left:8%;right:8%;top:6%;bottom:0;border-radius:45% 45% 20% 20%;
+    background:radial-gradient(closest-side,rgba(3,5,6,.97),rgba(3,5,6,.9) 65%,transparent)}
+  .fighter img{position:relative;height:100%;mix-blend-mode:screen;filter:contrast(1.15) saturate(1.2);
+    -webkit-mask-image:radial-gradient(ellipse 50% 52% at 50% 50%,#000 78%,transparent 100%);mask-image:radial-gradient(ellipse 50% 52% at 50% 50%,#000 78%,transparent 100%)}
+  .fighter .shadow{width:70%;height:22px;margin-top:-14px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.85),transparent)}
+  .fighter.target .fig{filter:drop-shadow(0 0 18px rgba(255,46,99,.55))}
+  .fighter.hit{animation:hit .28s}
+  @keyframes hit{30%{transform:translateX(14px);filter:brightness(2.2)}}
+  .fighter.dead{opacity:.12;filter:grayscale(1);transition:opacity .5s}
+  .enemy{cursor:pointer}
+
+  .plate{margin-top:6px;width:210px;text-align:center}
+  .name{font-size:17px;letter-spacing:.14em;text-transform:uppercase}
+  .hp{position:relative;height:16px;margin-top:5px;background:#14090d;border:1px solid #47202b;transform:skewX(-14deg);overflow:hidden}
+  .hp i{position:absolute;inset:0;right:auto;background:linear-gradient(90deg,#b3123d,var(--hurt));transition:width .3s}
+  .hp span{position:absolute;inset:0;font:12px/14px var(--mono);transform:skewX(14deg);text-shadow:0 0 3px #000}
+  .guard{display:inline-block;margin-top:4px;font:13px var(--mono);color:#9fd3ff}
+
+  .intent{margin-bottom:8px;padding:6px 12px 6px 10px;display:flex;gap:9px;align-items:center;background:rgba(7,9,11,.82);
+    border:1px solid var(--line);border-left:3px solid var(--hurt);font-size:15px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+  .intent.buff{border-left-color:#9fd3ff}
+  .intent b{font:600 20px var(--mono);color:var(--hurt)}
+  .intent.buff b{color:#9fd3ff}
+  .intent small{color:var(--dim);font-size:12px}
+
+  /* ---------- implant (Vit) ---------- */
+  .implant{position:absolute;left:28px;bottom:26px;width:250px;padding:14px 16px 12px;background:linear-gradient(160deg,#0b1a1b,#081012);
+    border:1px solid #1d4a47;border-radius:6px 22px 6px 22px;box-shadow:0 0 28px rgba(61,242,208,.18), inset 0 0 22px rgba(61,242,208,.07);font-family:var(--mono)}
+  .implant h4{margin:0 0 8px;font:600 12px var(--mono);letter-spacing:.2em;color:#5bbfb0}
+  .vitnum{font-size:46px;line-height:1;color:var(--vit);text-shadow:0 0 14px rgba(61,242,208,.7)}
+  .vitnum small{font-size:20px;color:#3a8f84}
+  .vitnum.over{color:var(--hurt);text-shadow:0 0 14px rgba(255,46,99,.8)}
+  .pips{display:flex;gap:6px;margin:10px 0 8px}
+  .pips i{flex:1;height:8px;background:#12302e;border-radius:1px}
+  .pips i.on{background:var(--vit);box-shadow:0 0 8px var(--vit)}
+  .rate{font-size:11px;color:#c9788c;letter-spacing:.04em}
+  .rate b{color:var(--hurt)}
+
+  /* ---------- hand ---------- */
+  .hand{position:absolute;left:0;right:0;bottom:14px;height:300px;display:flex;justify-content:center;align-items:flex-end;pointer-events:none}
+  .card{pointer-events:auto;position:relative;width:172px;height:250px;margin:0 -7px;flex:none;cursor:pointer;
+    background:#0a0e10;border:1px solid #2c3d43;border-radius:9px;overflow:hidden;
+    transform:translateY(var(--y,0)) rotate(var(--r,0deg));transition:transform .16s, box-shadow .16s, opacity .3s;
+    box-shadow:0 10px 24px rgba(0,0,0,.7)}
+  .card:hover{transform:translateY(-70px) scale(1.16);z-index:9;box-shadow:0 0 0 1px var(--vit),0 0 34px rgba(61,242,208,.35),0 18px 40px #000}
+  .card.sel{transform:translateY(-84px) scale(1.16);z-index:8;box-shadow:0 0 0 2px var(--haze),0 0 40px rgba(157,255,74,.45)}
+  .card.over:hover,.card.over.sel{box-shadow:0 0 0 2px var(--hurt),0 0 40px rgba(255,46,99,.5),0 18px 40px #000}
+  .card.gone{opacity:0;transform:translateY(-240px) scale(.7);pointer-events:none}
+  .card .art{height:146px;background:#000 center/cover}
+  .card .art::after{content:"";position:absolute;left:0;right:0;top:94px;height:54px;background:linear-gradient(transparent,#0a0e10)}
+  .card .cost{position:absolute;left:8px;top:8px;min-width:34px;height:34px;padding:0 6px;display:grid;place-items:center;
+    font:600 20px var(--mono);color:#031412;background:var(--vit);border-radius:4px 12px 4px 12px;box-shadow:0 0 14px rgba(61,242,208,.7)}
+  .card.over .cost{background:var(--hurt);color:#fff;box-shadow:0 0 14px rgba(255,46,99,.8)}
+  .card .toll{position:absolute;right:8px;top:10px;padding:3px 7px;font:600 12px var(--mono);background:rgba(20,4,9,.9);color:var(--hurt);border:1px solid var(--hurt);border-radius:3px;display:none}
+  .card.over .toll{display:block}
+  .card .body{position:relative;padding:2px 12px 0}
+  .card .type{font-size:11px;letter-spacing:.24em;color:var(--dim);text-transform:uppercase}
+  .card h3{margin:1px 0 5px;font-size:16px;white-space:nowrap;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+  .card p{margin:0;font-size:14px;line-height:1.25;color:#b9c8c4;letter-spacing:.01em}
+  .card p b{color:#fff;font-family:var(--mono)}
+  .card.attack{border-top:2px solid var(--hurt)} .card.guard{border-top:2px solid #9fd3ff} .card.surge{border-top:2px solid var(--haze)}
+
+  /* ---------- right-hand controls ---------- */
+  .end{position:absolute;right:30px;bottom:92px;padding:14px 30px;font:600 19px var(--display);letter-spacing:.2em;text-transform:uppercase;
+    color:var(--text);background:rgba(13,19,22,.9);border:1px solid var(--haze);border-radius:4px 16px 4px 16px;cursor:pointer;box-shadow:0 0 20px rgba(157,255,74,.2)}
+  .end:hover{background:var(--haze);color:#07100a}
+  .piles{position:absolute;right:30px;bottom:30px;display:flex;gap:18px;font:13px var(--mono);color:var(--dim)}
+  .piles b{color:var(--text)}
+  .hint{position:absolute;left:0;right:0;top:66px;text-align:center;font-size:15px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+  .float{position:absolute;font:600 34px var(--mono);color:var(--hurt);text-shadow:0 0 12px #000;pointer-events:none;animation:up .9s forwards}
+  @keyframes up{to{transform:translateY(-70px);opacity:0}}
+  .tag{position:absolute;right:30px;bottom:8px;font:11px var(--mono);color:#56676a}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="bg"></div><div class="fog2"></div><div class="fog"></div>
+
+  <div class="fighter" id="ward" style="left:215px">
+    <div class="fig" style="height:400px"><img src="art/hero-ward.png" alt=""></div>
+    <div class="shadow"></div>
+    <div class="plate"><div class="name">The Ward</div>
+      <div class="hp"><i id="whpbar"></i><span id="whp"></span></div><span class="guard" id="wguard"></span></div>
+  </div>
+
+  <div id="enemies"></div>
+
+  <div class="vignette"></div><div class="scan"></div>
+
+  <div class="top">
+    <span class="zone"><b>The Ick</b></span><span>Stop 3 of 14</span>
+    <span class="sp"></span>
+    <span class="chip"><i class="dot" style="background:var(--hurt)"></i>Health <b class="mono" id="tophp"></b></span>
+    <span class="chip"><i class="dot" style="background:var(--gal)"></i>Gal <b class="mono">47</b></span>
+    <span>Turn <b class="mono">2</b></span>
+  </div>
+  <div class="hint" id="hint">Pick a Mod, then pick a target</div>
+  <div class="tag">style mockup · placeholder numbers</div>
+
+  <div class="implant">
+    <h4>IMPLANT · VIT BALANCE</h4>
+    <div class="vitnum" id="vit"></div>
+    <div class="pips" id="pips"></div>
+    <div class="rate">OVERSPEND TOLL <b>3 HEALTH</b> PER VIT</div>
+  </div>
+
+  <div class="hand" id="hand"></div>
+  <button class="end" id="end">End turn</button>
+  <div class="piles"><span>DRAW <b>6</b></span><span>DISCARD <b>4</b></span></div>
+</div>
+
+<script>
+const TOLL = 3, MAXVIT = 3;
+const S = { vit: 3, hp: 52, maxhp: 60, guard: 0, sel: null,
+  enemies: [
+    { id:'hound', name:'Sump Hound', art:'art/enemy-hound.png', hp:22, max:22, h:250, x:900, intent:{k:'buff', label:'Hardens', val:'+6', note:'Guard'}, guard:0 },
+    { id:'enf', name:'Pipe-Arm Enforcer', art:'art/enemy-enforcer.png', hp:38, max:38, h:370, x:1190, intent:{k:'atk', label:'Strikes you for', val:'9', note:''}, guard:0 },
+  ],
+  hand: [
+    { n:'Knuckle Bloom', t:'attack', c:1, art:'art/mod-knuckle.png', d:6, txt:'Deal <b>6</b> damage.' },
+    { n:'Bone Shutter', t:'guard', c:1, art:'art/mod-shutter.png', g:5, txt:'Gain <b>5</b> Guard.' },
+    { n:'Marrow Spike', t:'attack', c:2, art:'art/mod-spike.png', d:14, txt:'Deal <b>14</b> damage.' },
+    { n:'Gland Surge', t:'surge', c:0, art:'art/mod-gland.png', v:1, txt:'Gain <b>1</b> Vit. Lose <b>2</b> health.' , self:2},
+    { n:'Unhinge', t:'attack', c:3, art:'art/mod-unhinge.png', d:9, all:true, txt:'Deal <b>9</b> damage to every enemy.' },
+  ] };
+
+const $ = q => document.querySelector(q);
+function toll(c){ return Math.max(0, c.c - Math.max(0, S.vit)) * TOLL; }
+
+function render(){
+  $('#vit').innerHTML = `${S.vit}<small>/${MAXVIT}</small>`;
+  $('#vit').classList.toggle('over', S.vit <= 0);
+  $('#pips').innerHTML = Array.from({length:MAXVIT},(_,i)=>`<i class="${i<S.vit?'on':''}"></i>`).join('');
+  $('#whp').textContent = `${S.hp} / ${S.maxhp}`; $('#tophp').textContent = `${S.hp}/${S.maxhp}`;
+  $('#whpbar').style.width = (100*S.hp/S.maxhp)+'%';
+  $('#wguard').textContent = S.guard ? `GUARD ${S.guard}` : '';
+  $('#enemies').innerHTML = S.enemies.map((e,i)=>`
+    <div class="fighter enemy ${e.hp<=0?'dead':''} ${S.sel!==null&&e.hp>0?'target':''}" data-i="${i}" style="left:${e.x}px">
+      <div class="intent ${e.intent.k==='buff'?'buff':''}">${e.intent.label} <b>${e.intent.val}</b> <small>${e.intent.note}</small></div>
+      <div class="fig" style="height:${e.h}px"><img src="${e.art}" alt=""></div><div class="shadow"></div>
+      <div class="plate"><div class="name">${e.name}</div>
+        <div class="hp"><i style="width:${100*Math.max(0,e.hp)/e.max}%"></i><span>${Math.max(0,e.hp)} / ${e.max}</span></div></div>
+    </div>`).join('');
+  const n = S.hand.length, mid = (n-1)/2;
+  $('#hand').innerHTML = S.hand.map((c,i)=>{
+    const t = toll(c), off = i-mid;
+    return `<div class="card ${c.t} ${t?'over':''} ${S.sel===i?'sel':''}" data-i="${i}" style="--r:${off*4}deg;--y:${Math.abs(off)*Math.abs(off)*5}px">
+      <div class="art" style="background-image:url(${c.art})"></div>
+      <div class="cost">${c.c}</div><div class="toll">−${t} HEALTH</div>
+      <div class="body"><div class="type">Mod · ${c.t}</div><h3>${c.n}</h3><p>${c.txt}</p></div></div>`;}).join('');
+  const c = S.sel!==null ? S.hand[S.sel] : null;
+  $('#hint').textContent = !c ? 'Pick a Mod, then pick a target'
+    : (toll(c) ? `Overspending: this will cost you ${toll(c)} health. ` : '') + (c.d && !c.all ? 'Pick a target' : 'Click the Mod again to use it');
+}
+function float(x,y,txt,col){ const f=document.createElement('div'); f.className='float'; f.textContent=txt; f.style.left=x+'px'; f.style.top=y+'px'; if(col) f.style.color=col; $('#stage').appendChild(f); setTimeout(()=>f.remove(),900); }
+function play(i, target){
+  const c = S.hand[i], t = toll(c);
+  S.vit -= c.c; if (S.vit < 0) S.vit = 0;
+  if (t){ S.hp -= t; float(300,290,'−'+t); }
+  if (c.self){ S.hp -= c.self; float(300,290,'−'+c.self); }
+  if (c.v) S.vit += c.v;
+  if (c.g) S.guard += c.g;
+  if (c.d) (c.all ? S.enemies.filter(e=>e.hp>0) : [S.enemies[target]]).forEach(e=>{ e.hp -= c.d; float(e.x+90, 290, '−'+c.d, '#fff'); });
+  S.hand.splice(i,1); S.sel = null; render();
+}
+document.addEventListener('click', ev=>{
+  const card = ev.target.closest('.card'), en = ev.target.closest('.enemy');
+  if (card){ const i=+card.dataset.i, c=S.hand[i];
+    if (S.sel===i){ if(!c.d || c.all) play(i); else { S.sel=null; render(); } }
+    else { S.sel=i; render(); } }
+  else if (en && S.sel!==null){ const e=S.enemies[+en.dataset.i], c=S.hand[S.sel]; if(e.hp>0 && c.d && !c.all) play(S.sel, +en.dataset.i); }
+  else if (ev.target.id==='end'){ location.reload(); }
+  else if (S.sel!==null){ S.sel=null; render(); }
+});
+function fit(){ const s=Math.min(innerWidth/1600, innerHeight/900); $('#stage').style.transform=`translate(-50%,-50%) scale(${s})`; }
+addEventListener('resize',fit); fit(); render();
+</script>
+</body>
+</html>
