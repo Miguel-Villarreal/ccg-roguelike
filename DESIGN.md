@@ -57,7 +57,7 @@ Reference images are in `docs/references/`. They are mood and style references o
 - **Card art** (`card-art-style.png`): painterly figures on near-black, lit by saturated neon rim light (magenta, violet, hot orange, acid green), with a slight colour-fringe glow. Subjects are deformed bodies and abominations. Mods must look **visceral, with bodily implications**: using Vit visibly does something to flesh. The lower part of each card stays clear for name and rules text.
 - **Combat screen:** side view, hero on the left and enemies on the right, the genre-standard layout. Characters must visibly stand on the ground inside the scene, never float over an abstract backdrop (Miguel, 2026-12-17). So combat backgrounds are generated as side-on "stage" views with a wide flat empty ground across the bottom third, and characters get contact shadows and a faint reflection.
 - **The Ick** (`ick-environment-mood.png`): dark and dingy undercity. Sickly green haze, towering silhouettes, pipes and ironwork, small lit windows, almost no sky.
-- **UI style:** Decided baseline = the combat mockup (Miguel likes the UI and card design; grounded scene approved 2026-12-17). Draw pile sits bottom-left and discard pile bottom-right, both drawn as physical stacks of cards with a count. Enemy intents are icons with the exact number beside them (attack, guard, and so on), floating above the enemy, with the full wording on hover; no text boxes.
+- **UI style:** Decided baseline = the combat mockup (Miguel likes the UI and card design; grounded scene approved 2026-12-17). Bottom row, left to right: Vit readout, draw pile, hand, discard pile, End turn (layout under trial). Piles are drawn as physical stacks of cards with a count. Enemy intents are icons with the exact number beside them, floating above the enemy, with the full wording on hover; no text boxes. Icons must be painted in the same style as the rest of the art (generated, then cut out), never flat vector shapes, which Miguel found cartoony. Motion (float, glow pulse, shake, flashes) is added in code on top of painted images.
 - **How art gets made:** Decided: AI-generated art from one fixed style recipe so everything matches, aiming to look attractive from the start (Miguel approved the first tests as good enough to start); all art gets a heavy polish pass at the end (Miguel may get Midjourney then).
 - **Art pipeline (works as of 2026-12-17), via the Canva connector:** (1) `generate-image` with the style recipe; it returns only a small preview and a media id. (2) `create-design` with that media id as the only reference and a brief asking for the image alone, full bleed. (3) `export-design` as PNG, then download the URL (host `export-download.canva.com` is allowed in the environment). (4) Resize for the game: backgrounds 1920 wide JPG, card art about 1000 px JPG, characters cut out of the black background by brightness into WebP with transparency (script logic: alpha from the brightest channel, close holes, soften edge). Full-size originals of the first batch are in project files under `art-tests/full/`.
 - **Prompt notes:** ask for "thick visible oil-paint brush strokes, no sparkles, no particles" or the result drifts to glowing confetti. Gore-heavy wording (torn skin, erupting bone) can trip Canva's safety filter; describe the shape instead ("a spur of pale bone growing along the wrist", "no blood").
@@ -66,7 +66,6 @@ Reference images are in `docs/references/`. They are mood and style references o
 
 ### 2.6 Still to decide
 - **Complexity level** — Decided: approachable for the first version (attack, guard, four to six plainly worded status effects; Overspend is the one deep per-turn decision). Miguel wants more complexity eventually, after a simple version is running and played.
-- **Does Guard (defence) expire each turn or persist?** — Asked, awaiting Miguel.
 - Other combat details (block or defence model, hand size and draw, card upgrades, card removal, deck exhaust rules) — Open.
 - Name for passive items, final name for Overspend, game title — Open.
 
@@ -95,7 +94,7 @@ An editor page inside the game, with no code needed:
 
 ## 5. Current tasks and objectives
 1. Aesthetic: Miguel likes the character and enemy art, the UI and the card design (2026-12-17). Confirm the grounded scene, then treat the mockup as the UI style baseline.
-2. Decide remaining combat details (Guard persistence, hand size and draw, upgrades, card removal).
+2. Starting turn rules approved by Miguel (2026-12-17), all to be editable values: draw 5 per turn and discard unplayed Mods at end of turn; 3 Vit per turn, no carry-over; Overspend costs 3 health per Vit; Guard expires at the start of your next turn; empty draw pile reshuffles the discard pile. Still open: upgrades, card removal.
 3. Build the first playable prototype and the first version of the tweaking toolset.
 
 ## 6. Changelog
