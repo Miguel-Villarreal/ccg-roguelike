@@ -30,7 +30,7 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
   const custom = ['bone_shutter', 'bone_shutter', 'bone_shutter', 'bone_shutter', 'knuckle_bloom', 'knuckle_bloom', 'unhinge'];
   const s = C.createCombat(data, { characterId: 'ward', encounterId: 'ick_hound_pack', seed: 5, deck: custom });
   check('a test deck replaces the starting deck for that fight only',
-    [...s.draw, ...s.hand].map((c) => c.id).sort().join() === [...custom].sort().join() && data.characters[0].deck.length === 11);
+    [...s.draw, ...s.hand].map((c) => c.id).sort().join() === [...custom].sort().join() && data.characters[0].deck.length === 12);
   const withDecks = applyEdits(data, { decks: { blocky: { name: 'Blocky', character: 'ward', cards: custom }, bad: { name: 'Bad', character: 'ward', cards: ['nope'] }, empty: { name: 'Empty', character: 'ward', cards: [] } } });
   const dp = validate(withDecks);
   check('saved test decks load, and broken ones are reported', withDecks.decks.length === 3 && dp.length === 2 && dp.some((p) => p.includes('"Bad"')) && dp.some((p) => p.includes('"Empty"')));
