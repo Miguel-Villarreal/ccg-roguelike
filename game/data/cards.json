@@ -8,5 +8,9 @@
   { "id": "gland_surge",   "name": "Gland Surge",   "type": "utility", "cost": 0, "target": "self",  "art": "art/mod-gland.jpg", "enabled": true,
     "effects": [ { "do": "vit", "amount": 1 }, { "do": "lose_health", "amount": 2 } ] },
   { "id": "unhinge",       "name": "Unhinge",       "type": "attack",  "cost": 3, "target": "all_enemies", "art": "art/mod-unhinge.jpg", "enabled": true,
-    "effects": [ { "do": "damage", "amount": 9 }, { "do": "status", "status": "exposed", "amount": 1 } ] }
+    "effects": [ { "do": "damage", "amount": 9 }, { "do": "status", "status": "exposed", "amount": 1 } ] },
+  { "id": "clots",         "name": "Clots",         "type": "attack",  "cost": 1, "target": "enemy", "art": "art/mod-clots.jpg", "enabled": true,
+    "effects": [ { "do": "damage", "amount": 4, "repeatPer": "hurt" }, { "do": "clear_status", "status": "hurt", "amount": 0 } ] },
+  { "id": "haemophilia",   "name": "Haemophilia",   "type": "patch",   "cost": 1, "target": "self",  "art": "art/mod-haemophilia.jpg", "enabled": true,
+    "effects": [ { "do": "status", "status": "haemophilia", "amount": 1 }, { "do": "status", "status": "haemophilia_patch", "amount": 1 } ] }
 ]

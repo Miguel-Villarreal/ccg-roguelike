@@ -2,22 +2,26 @@
 // It edits the same content object the game runs on, and saves each changed item through storage.js.
 // Forms are generated from the content itself, so a new field or effect type added to the engine
 // only needs one line in the option lists below to become editable here.
-import { validate } from '../engine/content.js';
+import { validate, hackOwner } from '../engine/content.js';
+import { describeHack, HACK_WHEN } from '../engine/combat.js';
 import * as store from './storage.js';
 
 // ---------- option lists (the dropdowns) ----------
-const EFFECTS = [['damage', 'Deal damage'], ['guard', 'Gain Guard'], ['status', 'Apply a status'], ['vit', 'Gain Vit'], ['lose_health', 'Lose health'], ['draw', 'Draw Mods']];
-const CARD_TYPES = [['attack', 'Attack'], ['guard', 'Guard'], ['utility', 'Utility']];
+const EFFECTS = [['damage', 'Deal damage'], ['guard', 'Gain Guard'], ['status', 'Apply a status'], ['vit', 'Gain Vit'], ['lose_health', 'Lose health'], ['draw', 'Draw Mods'], ['clear_status', 'Remove all of a status']];
+const CARD_TYPES = [['attack', 'Attack'], ['guard', 'Guard'], ['utility', 'Utility'], ['patch', 'Patch (stays active all fight, card vanishes)']];
+const KEEP_PER = [['consume', 'Each stack works once, then is used up'], ['gain', 'Once; again after that status is all lost and gained anew'], ['turn', 'Once each turn'], ['fight', 'Once each fight']];
 const CARD_TARGETS = [['enemy', 'One enemy (player picks)'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
 const CARD_EFF_TARGETS = [['', 'Automatic'], ['chosen', 'The picked enemy'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
+const HACK_EFF_TARGETS = [['', 'Automatic'], ['all_enemies', 'Every enemy'], ['self', 'The owner himself']];
+const HACK_WHENS = Object.entries(HACK_WHEN);
 const ENEMY_EFF_TARGETS = [['', 'Automatic'], ['player', 'The Ward'], ['self', 'Itself']];
 const INTENTS = [['attack', 'Attack icon'], ['guard', 'Guard icon'], ['buff', 'Buff icon (strengthens itself or an ally)'], ['debuff', 'Debuff icon (weakens the Ward)']];
-const STATUS_KINDS = [['attack_add', 'Adds damage to its attacks (per stack)'], ['attack_dealt_mult', 'Multiplies damage it deals'], ['attack_taken_mult', 'Multiplies damage it takes'], ['turn_start_damage', 'Loses health at the start of its turn (per stack)']];
+const STATUS_KINDS = [['attack_add', 'Adds damage to its attacks (per stack)'], ['attack_dealt_mult', 'Multiplies damage it deals'], ['attack_taken_mult', 'Multiplies damage it takes'], ['turn_start_damage', 'Loses health at the start of its turn (per stack)'], ['counter', 'Nothing by itself: a counter that Hacks and Mods use'], ['keep_status', 'Keeps another status from being removed'], ['periodic_status', 'Every few turns, gives stacks of another status']];
 const DECAYS = [['per_turn', 'Drops by 1 each turn'], ['none', 'Never wears off']];
 const PATTERNS = [['sequence', 'Fixed order, repeating'], ['weighted', 'Random, by chance']];
 
-const TABS = [['cards', 'Mods'], ['enemies', 'Enemies'], ['encounters', 'Fights'], ['statuses', 'Statuses'], ['characters', 'Character'], ['keywords', 'Keywords'], ['rules', 'Rules']];
-const LIST_TABS = ['cards', 'enemies', 'encounters', 'statuses', 'characters'];
+const TABS = [['cards', 'Mods'], ['enemies', 'Enemies'], ['encounters', 'Fights'], ['statuses', 'Statuses'], ['characters', 'Character'], ['hacks', 'Hacks'], ['decks', 'Decks'], ['keywords', 'Keywords'], ['rules', 'Rules']];
+const LIST_TABS = ['cards', 'enemies', 'encounters', 'statuses', 'characters', 'decks', 'hacks'];
 
 let ctx = null;          // { data, shipped, canSave, cardPreview(card), close(encounterId|null) }
 let root = null;
@@ -27,6 +31,8 @@ let kwRows = [];         // keywords edited as rows
 let saveTimers = new Map();
 let pending = 0, saveError = '';
 let playFight = '';
+let playDeck = '';       // test deck used by Playtest; '' means the starting deck
+let deckSel = '';        // Decks tab: the Mod whose − and + buttons are showing
 
 // ---------- small helpers ----------
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,7 +54,7 @@ function freshId(list, name) {
 const item = () => (LIST_TABS.includes(tab) ? ctx.data[tab].find((x) => x.id === cur[tab]) : tab === 'rules' ? ctx.data.rules : null);
 const shippedItem = (t, id) => ctx.shipped[t].find((x) => x.id === id);
 const isEdited = (t, it) => { const sh = shippedItem(t, it.id); return !sh || !same(sh, it); };
-const artList = () => [...new Set(['cards', 'enemies', 'characters', 'encounters'].flatMap((t) => ctx.data[t].map((x) => x.art || x.background)).filter(Boolean))].sort();
+const artList = () => [...new Set(['cards', 'enemies', 'characters', 'encounters', 'hacks'].flatMap((t) => ctx.data[t].map((x) => x.art || x.background)).filter(Boolean))].sort();
 
 // ---------- field builders ----------
 function field(label, path, type, { options, rebuild = false, hint = '', min = 0, step = 1, width = '' } = {}) {
@@ -64,17 +70,18 @@ function field(label, path, type, { options, rebuild = false, hint = '', min = 0
   return `<label class="f ${type} ${width}"><span>${esc(label)}</span>${input}${hint ? `<em>${esc(hint)}</em>` : ''}</label>`;
 }
 
-function effectRows(path, forEnemy) {
+function effectRows(path, targets) {
   const list = getPath(item(), path) || [];
   const statuses = ctx.data.statuses.map((s) => [s.id, s.name]);
   const rows = list.map((eff, i) => {
     const p = `${path}.${i}`;
     return `<div class="row eff">
       ${field('Does', `${p}.do`, 'select', { options: EFFECTS, rebuild: true })}
-      ${eff.do === 'status' ? field('Status', `${p}.status`, 'select', { options: statuses }) : ''}
-      ${field('Amount', `${p}.amount`, 'int', { width: 'narrow' })}
+      ${eff.do === 'status' || eff.do === 'clear_status' ? field('Status', `${p}.status`, 'select', { options: statuses }) : ''}
+      ${eff.do === 'clear_status' ? '' : field('Amount', `${p}.amount`, 'int', { width: 'narrow' })}
       ${eff.do === 'damage' ? field('Hits', `${p}.times`, 'int', { width: 'narrow', min: 1 }) : ''}
-      ${field('On whom', `${p}.target`, 'opt', { options: forEnemy ? ENEMY_EFF_TARGETS : CARD_EFF_TARGETS })}
+      ${eff.do === 'damage' ? field('Repeat for each', `${p}.repeatPer`, 'opt', { options: [['', 'No repeat'], ...statuses.map(([id, name]) => [id, `Stack of ${name}`])] }) : ''}
+      ${field('On whom', `${p}.target`, 'opt', { options: targets })}
       <span class="rowbtns"><button data-act="up" data-path="${path}" data-idx="${i}" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-act="rm" data-path="${path}" data-idx="${i}" title="Remove">✕</button></span>
     </div>`;
   }).join('');
@@ -85,13 +92,15 @@ function effectRows(path, forEnemy) {
 function formCards() {
   return `<div class="grid">
       ${field('Name', 'name', 'text', { width: 'wide' })}
-      ${field('Type', 'type', 'select', { options: CARD_TYPES })}
+      ${field('Type', 'type', 'select', { options: CARD_TYPES, rebuild: true })}
       ${field('Vit cost', 'cost', 'int', { width: 'narrow' })}
       ${field('Aimed at', 'target', 'select', { options: CARD_TARGETS })}
       ${field('Picture', 'art', 'art', { width: 'wide' })}
       ${field('Available', 'enabled', 'bool', { hint: 'Off keeps it out of rewards once runs exist.' })}
+      ${item().type === 'patch' ? '' : field('Vanishes when played', 'vanish', 'bool', { hint: 'Goes to the Vanish pile: gone until the next fight.' })}
     </div>
-    <h4>What it does, in order</h4>${effectRows('effects', false)}
+    ${item().type === 'patch' ? '<p class="note">A Patch stays active for the rest of the fight and its card goes to the Vanish pile when played. Give it an "Apply a status" effect: that status is what stays on the Ward, shown as a small icon under him with this Mod\'s picture. The card reads "Add 1 stack of ...", or the status\'s own explanation if it is an "every few turns" status.</p>' : ''}
+    <h4>What it does, in order</h4>${effectRows('effects', CARD_EFF_TARGETS)}
     <h4>Card text</h4>
     <div class="grid">${field('Custom text (leave empty to write it automatically)', 'text', 'area', { width: 'full' })}</div>`;
 }
@@ -103,7 +112,7 @@ function formEnemies() {
         ${field('Move name', `moves.${i}.name`, 'text')}
         ${field('Shown to the player as', `moves.${i}.intent`, 'select', { options: INTENTS })}
         <span class="rowbtns"><button data-act="rmmove" data-idx="${i}" ${e.moves.length === 1 ? 'disabled' : ''}>Remove move</button></span>
-      </div>${effectRows(`moves.${i}.effects`, true)}</div>`).join('');
+      </div>${effectRows(`moves.${i}.effects`, ENEMY_EFF_TARGETS)}</div>`).join('');
   let pattern;
   if (e.pattern.type === 'sequence') {
     pattern = `<div class="rows">${(e.pattern.order || []).map((id, i) => `<div class="row">
@@ -138,29 +147,96 @@ function formEncounters() {
 function formStatuses() {
   return `<div class="grid">
       ${field('Name (also the keyword on cards)', 'name', 'text', { width: 'wide' })}
-      ${field('What it does', 'kind', 'select', { options: STATUS_KINDS, width: 'wide' })}
+      ${field('What it does', 'kind', 'select', { options: STATUS_KINDS, width: 'wide', rebuild: true })}
+      ${item().kind === 'keep_status' ? field('Status it keeps', 'protects', 'select', { options: ctx.data.statuses.filter((s) => s.id !== item().id).map((s) => [s.id, s.name]) }) : ''}
+      ${item().kind === 'keep_status' ? field('How often', 'per', 'select', { options: KEEP_PER, hint: 'One use per stack.' }) : ''}
+      ${item().kind === 'periodic_status' ? field('Status it gives', 'gives', 'select', { options: ctx.data.statuses.filter((s) => s.id !== item().id).map((s) => [s.id, s.name]) }) : ''}
+      ${item().kind === 'periodic_status' ? field('Every how many turns', 'every', 'int', { width: 'narrow', min: 1 }) : ''}
+      ${item().kind === 'periodic_status' ? field('Only if the owner has none', 'onlyIfNone', 'bool') : ''}
       ${field('Strength', 'value', 'num', { width: 'narrow', step: 0.05 })}
       ${field('Over time', 'decay', 'select', { options: DECAYS })}
       ${field('Good for whoever has it', 'good', 'bool')}
-      ${field('Explanation shown in tooltips', 'description', 'area', { width: 'full' })}
+      ${field('Explanation shown in tooltips', 'description', 'area', { width: 'full', hint: 'Put a keyword in {braces} to colour it and give it a tooltip on cards. An "every few turns" status writes its own if this is left empty.' })}
     </div>
-    <p class="note">Strength is the amount per stack for the "adds" and "loses health" kinds, and the multiplier for the "multiplies" kinds (1.5 means 50% more, 0.75 means 25% less).</p>`;
+    <p class="note">Strength is the stacks given each time for the "every few turns" kind. Strength is the amount per stack for the "adds" and "loses health" kinds, and the multiplier for the "multiplies" kinds (1.5 means 50% more, 0.75 means 25% less).</p>`;
+}
+
+// One row per Mod with − and + buttons; used for the starting deck and for test decks.
+const deckList = (it) => (tab === 'decks' ? it.cards : it.deck);
+function deckRows(list) {
+  return ctx.data.cards.map((c) => {
+    const n = list.filter((id) => id === c.id).length;
+    return `<div class="row deck ${n ? '' : 'zero'}"><b>${esc(c.name)}</b><span class="tag">${c.cost} Vit · ${esc(c.type)}${c.target === 'all_enemies' ? ' · every enemy' : ''}</span>
+      <span class="rowbtns"><button data-act="deck-" data-id="${c.id}" ${n ? '' : 'disabled'}>−</button><strong>${n}</strong><button data-act="deck+" data-id="${c.id}">+</button></span></div>`;
+  }).join('');
+}
+
+// Decks tab: the Mods as real cards. Click one to show its − and + buttons; a badge shows how many copies are in the deck.
+function deckCards(list) {
+  return ctx.data.cards.map((c) => {
+    const n = list.filter((id) => id === c.id).length, on = deckSel === c.id;
+    let card; try { card = ctx.cardPreview(c); } catch { card = `<div class="nocard">${esc(c.name)}</div>`; }
+    return `<div class="pick ${n ? 'in' : ''} ${on ? 'on' : ''}" data-act="pick" data-id="${c.id}">${card}
+      ${n ? `<span class="count">×${n}</span>` : ''}
+      ${on ? `<span class="step"><button data-act="deck-" data-id="${c.id}" title="Remove one copy" ${n ? '' : 'disabled'}>−</button><strong>${n}</strong><button data-act="deck+" data-id="${c.id}" title="Add one copy">+</button></span>` : ''}</div>`;
+  }).join('');
+}
+
+function formDecks() {
+  const d = item(), problems = validate(ctx.data).length > 0;
+  const counts = CARD_TYPES.map(([type, label]) => [label, d.cards.filter((id) => ctx.data.cards.find((c) => c.id === id)?.type === type).length]).filter(([, n]) => n);
+  const fights = ctx.data.encounters.map((f) => `<div class="row deck"><b>${esc(f.name)}</b><span class="tag">${esc(f.enemies.map((id) => ctx.data.enemies.find((e) => e.id === id)?.name || '?').join(', '))}</span>
+      <span class="rowbtns"><button class="primary" data-act="fightdeck" data-id="${f.id}" ${problems ? 'disabled' : ''}>Fight</button></span></div>`).join('');
+  return `<div class="grid">
+      ${field('Deck name', 'name', 'text', { width: 'wide' })}
+      ${field('Character', 'character', 'select', { options: ctx.data.characters.map((c) => [c.id, c.name]) })}
+      <button data-act="deckstart" title="Replace this deck with the character's starting deck">Copy the starting deck</button>
+      <button data-act="deckclear" ${d.cards.length ? '' : 'disabled'}>Empty the deck</button>
+    </div>
+    <p class="note">A test deck is only for trying things out in a single fight. It does not change the character's starting deck.</p>
+    <h4>Mods in this deck · ${d.cards.length}${counts.length ? ` (${counts.map(([l, n]) => `${n} ${l.toLowerCase()}`).join(', ')})` : ''}</h4>
+    <p class="note">Click a Mod to show its − and + buttons, then choose how many copies go in the deck.</p>
+    <div class="picks">${deckCards(d.cards)}</div>
+    <h4>Fight with this deck</h4><div class="rows">${fights}</div>`;
 }
 
 function formCharacters() {
   const ch = item();
-  const rows = ctx.data.cards.map((c) => {
-    const n = ch.deck.filter((id) => id === c.id).length;
-    return `<div class="row deck ${n ? '' : 'zero'}"><b>${esc(c.name)}</b><span class="tag">${c.cost} Vit · ${esc(c.type)}</span>
-      <span class="rowbtns"><button data-act="deck-" data-id="${c.id}" ${n ? '' : 'disabled'}>−</button><strong>${n}</strong><button data-act="deck+" data-id="${c.id}">+</button></span></div>`;
-  }).join('');
+  const rows = deckRows(ch.deck);
   return `<div class="grid">
       ${field('Name', 'name', 'text', { width: 'wide' })}
       ${field('Starting health', 'health', 'int', { width: 'narrow', min: 1 })}
       ${field('Size on screen', 'height', 'int', { width: 'narrow', min: 40 })}
       ${field('Picture', 'art', 'art', { width: 'wide' })}
+      ${field('Base Hack', 'baseHack', 'opt', { rebuild: true, width: 'wide', hint: 'His own mechanic: he starts with this Hack and no other character can gain it.',
+        options: [['', 'None'], ...ctx.data.hacks.filter((h) => { const o = hackOwner(ctx.data, h.id); return !o || o.id === ch.id; }).map((h) => [h.id, h.name])] })}
     </div>
     <h4>Starting deck · ${ch.deck.length} Mods</h4><div class="rows">${rows}</div>`;
+}
+
+// Hacks: passive items. Each is a list of "when this happens, do these effects".
+const hackText = (h) => { try { return describeHack(ctx.data, h).replace(/\[([^\]|]+)(?:\|\w+)?\]/g, '$1').replace(/\{(\w+)\}/g, '$1'); } catch { return ''; } };
+function formHacks() {
+  const h = item(), owner = hackOwner(ctx.data, h.id);
+  const triggers = (h.triggers || []).map((tr, i) => `<div class="block">
+      <div class="grid">
+        ${field('When', `triggers.${i}.when`, 'select', { options: HACK_WHENS, width: 'wide' })}
+        <span class="rowbtns"><button data-act="rm" data-path="triggers" data-idx="${i}">Remove trigger</button></span>
+      </div>${effectRows(`triggers.${i}.effects`, HACK_EFF_TARGETS)}</div>`).join('');
+  return `<div class="grid">
+      ${field('Name', 'name', 'text', { width: 'wide' })}
+      ${field('Picture', 'art', 'art', { width: 'wide' })}
+      ${field('Number shown on its icon', 'counter', 'opt', { options: [['', 'None'], ...ctx.data.statuses.map((s) => [s.id, `Amount of ${s.name}`])] })}
+      ${field('Available', 'enabled', 'bool', { hint: 'Off keeps it out of rewards and shops once runs exist.' })}
+    </div>
+    <p class="note">${owner ? `This is the base Hack of <b>${esc(owner.name)}</b>: he starts every run with it and no other character can ever gain it. Change that on the Character tab.`
+      : 'Nobody\'s base Hack: any character will be able to gain it once runs exist. To make it one character\'s own, pick it as their base Hack on the Character tab.'}</p>
+    <h4>What it does</h4>${triggers}
+    <button class="add" data-act="push" data-path="triggers" data-val='{"when":"turn_start","effects":[{"do":"guard","amount":1}]}'>+ Add trigger</button>
+    <p class="note">"Damages himself" means health the owner takes from himself: an Overspend toll, or a "lose health" or damage effect of his own Mod. Each one counts once, whatever its size. Damage from enemies and statuses does not count.</p>
+    <h4>Text shown to the player</h4>
+    <p class="note">Reads as: <b id="ws-hacktext">${esc(hackText(h))}</b></p>
+    <div class="grid">${field('Custom text (leave empty to write it automatically)', 'text', 'area', { width: 'full' })}</div>`;
 }
 
 function formKeywords() {
@@ -186,23 +262,25 @@ function formRules() {
     </div>`;
 }
 
-const FORMS = { cards: formCards, enemies: formEnemies, encounters: formEncounters, statuses: formStatuses, characters: formCharacters, keywords: formKeywords, rules: formRules };
+const FORMS = { cards: formCards, enemies: formEnemies, encounters: formEncounters, statuses: formStatuses, characters: formCharacters, decks: formDecks, hacks: formHacks, keywords: formKeywords, rules: formRules };
 const BLANK = {
   cards: () => ({ name: 'New Mod', type: 'attack', cost: 1, target: 'enemy', art: ctx.data.cards[0]?.art || '', enabled: true, effects: [{ do: 'damage', amount: 5 }] }),
   enemies: () => ({ name: 'New enemy', art: ctx.data.enemies[0]?.art || '', height: 200, health: 20, moves: [{ id: 'hit', name: 'Hit', intent: 'attack', effects: [{ do: 'damage', amount: 5 }] }], pattern: { type: 'sequence', order: ['hit'] } }),
   encounters: () => ({ name: 'New fight', background: ctx.data.encounters[0]?.background || '', enemies: [ctx.data.enemies[0]?.id].filter(Boolean) }),
   statuses: () => ({ name: 'New status', kind: 'attack_add', value: 1, decay: 'none', good: true, description: '' }),
+  hacks: () => ({ name: 'New Hack', art: '', enabled: true, triggers: [{ when: 'turn_start', effects: [{ do: 'guard', amount: 1 }] }] }),
+  decks: () => ({ name: 'New deck', character: ctx.data.characters[0].id, cards: [...ctx.data.characters[0].deck] }), // starts as a copy of the starting deck
 };
 
 // ---------- drawing ----------
 function listHTML() {
   if (!LIST_TABS.includes(tab)) return '';
   const rows = ctx.data[tab].map((it) => {
-    const tag = tab === 'cards' ? `${it.cost} · ${it.type}` : tab === 'enemies' ? `${it.health} hp` : tab === 'encounters' ? `${it.enemies.length} enemies` : '';
+    const tag = tab === 'cards' ? `${it.cost} · ${it.type}` : tab === 'enemies' ? `${it.health} hp` : tab === 'encounters' ? `${it.enemies.length} enemies` : tab === 'decks' ? `${it.cards.length} Mods` : tab === 'hacks' ? (hackOwner(ctx.data, it.id) ? `base · ${hackOwner(ctx.data, it.id).name}` : '') : '';
     return `<button class="li ${it.id === cur[tab] ? 'on' : ''} ${it.enabled === false ? 'off' : ''}" data-act="select" data-id="${it.id}">
       <b>${esc(it.name)}</b><span class="tag">${esc(tag)}</span>${isEdited(tab, it) ? '<i class="dot" title="Changed from the original"></i>' : ''}</button>`;
   }).join('');
-  return `<aside class="list">${BLANK[tab] ? '<button class="add" data-act="new">+ New</button>' : ''}${rows}</aside>`;
+  return `<aside class="list">${BLANK[tab] ? '<button class="add" data-act="new">+ New</button>' : ''}${rows}${tab === 'decks' && !rows ? '<p class="note">No test decks yet. Press New to build one.</p>' : ''}</aside>`;
 }
 
 function headerHTML() {
@@ -226,11 +304,14 @@ function statusText() {
 function draw() {
   const problems = validate(ctx.data);
   if (!ctx.data.encounters.some((f) => f.id === playFight)) playFight = ctx.data.encounters[0]?.id || '';
+  if (!ctx.data.decks.some((d) => d.id === playDeck)) playDeck = '';
+  const scroll = root.querySelector('.form')?.scrollTop || 0; // keep the place while clicking + and −
   root.innerHTML = `
     <header>
       <h2>Workshop</h2>
       <nav>${TABS.map(([id, label]) => `<button class="${id === tab ? 'on' : ''}" data-act="tab" data-id="${id}">${label}</button>`).join('')}</nav>
       <span class="sp"></span><span id="ws-status">${statusText()}</span>
+      <select id="ws-deck" title="Deck to playtest with"><option value="">Starting deck</option>${ctx.data.decks.map((d) => `<option value="${d.id}" ${d.id === playDeck ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
       <select id="ws-fight" title="Fight to playtest">${ctx.data.encounters.map((f) => `<option value="${f.id}" ${f.id === playFight ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>
       <button class="primary" data-act="playtest" ${problems.length ? 'disabled' : ''}>Playtest</button>
       <button data-act="close" title="Back to the game">Close</button>
@@ -241,12 +322,14 @@ function draw() {
       ${tab === 'cards' && item() ? '<aside class="preview"><h4>Preview</h4><div id="ws-preview"></div></aside>' : ''}
     </main>
     <datalist id="ws-art">${artList().map((a) => `<option value="${esc(a)}">`).join('')}</datalist>`;
+  root.querySelector('.form').scrollTop = scroll;
   refreshPreview();
 }
 const problemsHTML = (p) => (p.length ? `<b>Fix these before playtesting:</b><ul>${p.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
 
 function refreshPreview() {
   const box = root.querySelector('#ws-preview');
+  const ht = root.querySelector('#ws-hacktext'); if (ht && item()) ht.textContent = hackText(item());
   if (box && item()) { try { box.innerHTML = ctx.cardPreview(item()); } catch { box.innerHTML = '<p class="note">Preview unavailable until the problems above are fixed.</p>'; } }
 }
 // Light refresh after typing: everything except the form the cursor is in.
@@ -254,7 +337,7 @@ function refreshAround() {
   const problems = validate(ctx.data);
   const pb = root.querySelector('#ws-problems');
   pb.className = `problems ${problems.length ? 'show' : ''}`; pb.innerHTML = problemsHTML(problems);
-  root.querySelector('[data-act="playtest"]').disabled = problems.length > 0;
+  root.querySelectorAll('[data-act="playtest"],[data-act="fightdeck"]').forEach((b) => { b.disabled = problems.length > 0; });
   root.querySelector('#ws-status').innerHTML = statusText();
   const it = item();
   if (it && LIST_TABS.includes(tab)) {
@@ -298,11 +381,13 @@ function flushSaves() {
 
 // ---------- reacting to edits ----------
 function normaliseEffect(eff) {
-  if (eff.do !== 'status') delete eff.status; else if (!eff.status) eff.status = ctx.data.statuses[0]?.id;
-  if (eff.do !== 'damage') delete eff.times;
+  if (eff.do !== 'status' && eff.do !== 'clear_status') delete eff.status; else if (!eff.status) eff.status = ctx.data.statuses[0]?.id;
+  if (eff.do !== 'damage') { delete eff.times; delete eff.repeatPer; }
+  if (eff.do === 'clear_status') eff.amount = 0;
 }
 function onField(el) {
   if (el.id === 'ws-fight') { playFight = el.value; return; }
+  if (el.id === 'ws-deck') { playDeck = el.value; return; }
   if (el.dataset.kw !== undefined) {
     kwRows[+el.dataset.kw][el.dataset.k] = el.value;
     ctx.data.keywords = Object.fromEntries(kwRows.filter((r) => r.w.trim()).map((r) => [r.w.trim(), r.t]));
@@ -320,6 +405,12 @@ function onField(el) {
   if (path.endsWith('.times') && v <= 1) v = undefined;
   setPath(it, path, v);
   if (path.endsWith('.do')) normaliseEffect(getPath(it, path.slice(0, -3)));
+  if (path === 'kind' && tab === 'statuses') {
+    if (v === 'keep_status') { it.protects ??= ctx.data.statuses.find((s) => s.id !== it.id)?.id; it.per ??= 'consume'; }
+    else { delete it.protects; delete it.per; }
+    if (v === 'periodic_status') { it.gives ??= ctx.data.statuses.find((s) => s.id !== it.id)?.id; it.every ??= 2; it.onlyIfNone ??= true; }
+    else { delete it.gives; delete it.every; delete it.onlyIfNone; }
+  }
   if (path === 'pattern.type') {
     if (v === 'sequence') it.pattern = { type: 'sequence', order: it.moves.map((m) => m.id) };
     else it.pattern = { type: 'weighted', weights: Object.fromEntries(it.moves.map((m) => [m.id, 1])), maxRepeat: 2 };
@@ -331,15 +422,18 @@ function onField(el) {
 function onAction(el) {
   const act = el.dataset.act, it = item();
   if (act === 'tab') { tab = el.dataset.id; if (LIST_TABS.includes(tab) && !ctx.data[tab].some((x) => x.id === cur[tab])) cur[tab] = ctx.data[tab][0]?.id; }
-  else if (act === 'select') cur[tab] = el.dataset.id;
+  else if (act === 'select') { cur[tab] = el.dataset.id; deckSel = ''; }
+  else if (act === 'pick') deckSel = deckSel === el.dataset.id ? '' : el.dataset.id;
   else if (act === 'new' || act === 'dup') {
     const body = act === 'new' ? BLANK[tab]() : { ...clone(it), name: `${it.name} copy` };
     body.id = freshId(ctx.data[tab], body.name);
     ctx.data[tab].push(body); cur[tab] = body.id; scheduleSave();
   } else if (act === 'del') {
-    const users = tab === 'cards' ? ctx.data.characters.filter((c) => c.deck.includes(it.id)).map((c) => `${c.name}'s starting deck`)
+    const users = tab === 'cards' ? [...ctx.data.characters.filter((c) => c.deck.includes(it.id)).map((c) => `${c.name}'s starting deck`), ...ctx.data.decks.filter((d) => d.cards.includes(it.id)).map((d) => `the test deck "${d.name}"`)]
       : tab === 'enemies' ? ctx.data.encounters.filter((f) => f.enemies.includes(it.id)).map((f) => `the fight "${f.name}"`)
-      : tab === 'statuses' ? [...ctx.data.cards, ...ctx.data.enemies.flatMap((e) => e.moves)].filter((x) => x.effects.some((e) => e.status === it.id)).map((x) => `"${x.name}"`) : [];
+      : tab === 'statuses' ? [...ctx.data.statuses.filter((s) => s.protects === it.id || s.gives === it.id).map((s) => `the status "${s.name}"`), ...[...ctx.data.cards, ...ctx.data.enemies.flatMap((e) => e.moves)].filter((x) => x.effects.some((e) => (e.status === it.id || e.repeatPer === it.id))).map((x) => `"${x.name}"`),
+          ...ctx.data.hacks.filter((h) => h.counter === it.id || (h.triggers || []).some((tr) => tr.effects.some((e) => (e.status === it.id || e.repeatPer === it.id)))).map((h) => `the Hack "${h.name}"`)]
+      : tab === 'hacks' ? ctx.data.characters.filter((c) => c.baseHack === it.id).map((c) => `${c.name} (as his base Hack)`) : [];
     if (users.length) { root.querySelector('#ws-form').insertAdjacentHTML('afterbegin', `<p class="warn">Cannot delete "${esc(it.name)}" yet: it is used by ${esc(users.slice(0, 3).join(', '))}. Remove it there first.</p>`); return; }
     if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'Click again to delete'; return; }
     const id = it.id;
@@ -360,11 +454,14 @@ function onAction(el) {
     const [gone] = it.moves.splice(+el.dataset.idx, 1);
     if (it.pattern.type === 'weighted') delete it.pattern.weights[gone.id]; else it.pattern.order = it.pattern.order.filter((id) => id !== gone.id);
     scheduleSave();
-  } else if (act === 'deck+') { it.deck.push(el.dataset.id); scheduleSave(); }
-  else if (act === 'deck-') { it.deck.splice(it.deck.lastIndexOf(el.dataset.id), 1); scheduleSave(); }
+  } else if (act === 'deck+') { deckList(it).push(el.dataset.id); scheduleSave(); }
+  else if (act === 'deck-') { const l = deckList(it); l.splice(l.lastIndexOf(el.dataset.id), 1); scheduleSave(); }
+  else if (act === 'deckstart') { it.cards = [...(ctx.data.characters.find((c) => c.id === it.character) || ctx.data.characters[0]).deck]; scheduleSave(); }
+  else if (act === 'deckclear') { it.cards = []; scheduleSave(); }
+  else if (act === 'fightdeck') { flushSaves(); playDeck = it.id; playFight = el.dataset.id; root.classList.remove('show'); ctx.close(playFight, playDeck); return; }
   else if (act === 'kwadd') kwRows.push({ w: '', t: '' });
   else if (act === 'kwrm') { kwRows.splice(+el.dataset.idx, 1); ctx.data.keywords = Object.fromEntries(kwRows.filter((r) => r.w.trim()).map((r) => [r.w.trim(), r.t])); scheduleSave('keywords', ''); }
-  else if (act === 'playtest' || act === 'close') { flushSaves(); const fight = act === 'playtest' ? playFight : null; root.classList.remove('show'); ctx.close(fight); return; }
+  else if (act === 'playtest' || act === 'close') { flushSaves(); const fight = act === 'playtest' ? playFight : null; root.classList.remove('show'); ctx.close(fight, playDeck); return; }
   draw();
 }
 

@@ -6,5 +6,11 @@
   { "id": "feeble",  "name": "Feeble",  "kind": "attack_dealt_mult", "value": 0.75, "decay": "per_turn", "good": false,
     "description": "Deals 25% less damage with attacks. Lasts one turn per Feeble." },
   { "id": "bleed",   "name": "Bleed",   "kind": "turn_start_damage", "value": 1,    "decay": "per_turn", "good": false,
-    "description": "At the start of its turn, loses health equal to its Bleed, then Bleed drops by 1." }
+    "description": "At the start of its turn, loses health equal to its Bleed, then Bleed drops by 1." },
+  { "id": "hurt",    "name": "Hurt",    "kind": "counter",           "value": 1,    "decay": "none",     "good": true,
+    "description": "Gained each time you damage yourself. Some Mods feed on it." },
+  { "id": "haemophilia", "name": "Haemophilia", "kind": "keep_status", "value": 1, "decay": "none", "good": true, "protects": "hurt", "per": "consume",
+    "description": "The next time your {Hurt} would be removed, it stays instead and 1 stack of Haemophilia is used up." },
+  { "id": "haemophilia_patch", "name": "Haemophilia Patch", "kind": "periodic_status", "value": 1, "decay": "none", "good": true, "gives": "haemophilia", "every": 2, "onlyIfNone": true,
+    "description": "" }
 ]
