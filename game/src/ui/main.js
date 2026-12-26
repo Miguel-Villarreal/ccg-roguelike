@@ -104,7 +104,7 @@ function hackOne(h, n) {
   {
     return `<div class="hack ${n === 0 ? 'zero' : ''}" data-id="${esc(h.id)}">${h.art ? `<img src="${esc(h.art)}" alt="" draggable="false">` : `<i>${esc(h.name.slice(0, 1))}</i>`}
       ${n === null ? '' : `<b class="mono">${n}</b>`}
-      <div class="tipbox"><h5>${esc(h.name)}</h5><p>${markup(C.describeHack(data, h))}</p></div></div>`;
+      <div class="tipbox"><h5>${esc(h.name)}</h5><p>${markup(C.describeHack(data, h))}</p>${h.counter ? `<p class="sub">Spent this fight: <b class="mono">${C.spentOf(s.player, h.counter)}</b></p>` : ''}</div></div>`;
   }
 }
 

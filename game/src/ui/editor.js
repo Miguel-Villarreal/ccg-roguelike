@@ -8,6 +8,7 @@ import * as store from './storage.js';
 
 // ---------- option lists (the dropdowns) ----------
 const EFFECTS = [['damage', 'Deal damage'], ['guard', 'Gain Guard'], ['status', 'Apply a status'], ['vit', 'Gain Vit'], ['lose_health', 'Lose health'], ['draw', 'Draw Mods'], ['clear_status', 'Remove all of a status']];
+const PER_EFFECTS = ['damage', 'guard', 'status']; // effects that can take "extra for each stack"
 const CARD_TYPES = [['attack', 'Attack'], ['guard', 'Guard'], ['utility', 'Utility'], ['patch', 'Patch (stays active all fight, card vanishes)']];
 const KEEP_PER = [['consume', 'Each stack works once, then is used up'], ['gain', 'Once; again after that status is all lost and gained anew'], ['turn', 'Once each turn'], ['fight', 'Once each fight']];
 const CARD_TARGETS = [['enemy', 'One enemy (player picks)'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
@@ -81,8 +82,9 @@ function effectRows(path, targets) {
       ${eff.do === 'clear_status' ? '' : field('Amount', `${p}.amount`, 'int', { width: 'narrow' })}
       ${eff.do === 'damage' ? field('Hits', `${p}.times`, 'int', { width: 'narrow', min: 1 }) : ''}
       ${eff.do === 'damage' ? field('Repeat for each', `${p}.repeatPer`, 'opt', { options: [['', 'No repeat'], ...statuses.map(([id, name]) => [id, `Stack of ${name}`])] }) : ''}
-      ${eff.do === 'damage' || eff.do === 'guard' ? field('Extra', `${p}.perAmount`, 'int', { width: 'narrow' }) : ''}
-      ${eff.do === 'damage' || eff.do === 'guard' ? field('for each', `${p}.perStatus`, 'opt', { options: [['', 'Nothing'], ...statuses.map(([id, name]) => [id, `Stack of ${name}`])] }) : ''}
+      ${PER_EFFECTS.includes(eff.do) ? field('Extra', `${p}.perAmount`, 'int', { width: 'narrow' }) : ''}
+      ${PER_EFFECTS.includes(eff.do) ? field('for each', `${p}.perStatus`, 'opt', { rebuild: true, options: [['', 'Nothing'], ...statuses.map(([id, name]) => [id, `Stack of ${name}`])] }) : ''}
+      ${PER_EFFECTS.includes(eff.do) && eff.perStatus ? field('counting', `${p}.perKind`, 'opt', { options: [['', 'Stacks held now'], ['spent', 'Stacks spent this fight']] }) : ''}
       ${field('On whom', `${p}.target`, 'opt', { options: targets })}
       <span class="rowbtns"><button data-act="up" data-path="${path}" data-idx="${i}" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-act="rm" data-path="${path}" data-idx="${i}" title="Remove">✕</button></span>
     </div>`;
@@ -386,7 +388,7 @@ function normaliseEffect(eff) {
   if (eff.do !== 'status' && eff.do !== 'clear_status') delete eff.status; else if (!eff.status) eff.status = ctx.data.statuses[0]?.id;
   if (eff.do !== 'damage') { delete eff.times; delete eff.repeatPer; }
   if (eff.do === 'clear_status') eff.amount = 0;
-  if (eff.do !== 'damage' && eff.do !== 'guard') { delete eff.perAmount; delete eff.perStatus; }
+  if (!PER_EFFECTS.includes(eff.do)) { delete eff.perAmount; delete eff.perStatus; delete eff.perKind; }
 }
 function onField(el) {
   if (el.id === 'ws-fight') { playFight = el.value; return; }

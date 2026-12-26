@@ -30,7 +30,7 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
   const custom = ['bone_shutter', 'bone_shutter', 'bone_shutter', 'bone_shutter', 'knuckle_bloom', 'knuckle_bloom', 'unhinge'];
   const s = C.createCombat(data, { characterId: 'ward', encounterId: 'ick_hound_pack', seed: 5, deck: custom });
   check('a test deck replaces the starting deck for that fight only',
-    [...s.draw, ...s.hand].map((c) => c.id).sort().join() === [...custom].sort().join() && data.characters[0].deck.length === 14);
+    [...s.draw, ...s.hand].map((c) => c.id).sort().join() === [...custom].sort().join() && data.characters[0].deck.length === 15);
   const withDecks = applyEdits(data, { decks: { blocky: { name: 'Blocky', character: 'ward', cards: custom }, bad: { name: 'Bad', character: 'ward', cards: ['nope'] }, empty: { name: 'Empty', character: 'ward', cards: [] } } });
   const dp = validate(withDecks);
   check('saved test decks load, and broken ones are reported', withDecks.decks.length === 3 && dp.length === 2 && dp.some((p) => p.includes('"Bad"')) && dp.some((p) => p.includes('"Empty"')));
@@ -229,6 +229,27 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
   s.player.guard = 0; s.player.vit = 0;
   const said = Number(/\(\[(\d+)\] now\)/.exec(C.describeCard(data, C.cardOf(s, s.hand[0]), s))[1]); C.playCard(s, 0);
   check('paid by Overspend, the shown total counts the Hurt from the toll', said === 12 && s.player.guard === 12 && s.player.statuses.hurt === 4);
+}
+
+{
+  // Relapse: regain all Hurt spent this fight, deal that much damage, then vanish.
+  const s = fresh(); const e = s.enemies[0]; s.enemies.forEach((x) => { x.hp = x.maxHp = 999; x.guard = 0; }); s.player.hp = s.player.maxHp = 999;
+  const P = s.player.statuses; s.draw = []; s.discard = []; s.player.vit = 99;
+  check('Relapse reads as Miguel worded it', C.describeCard(data, data.cards.find((c) => c.id === 'relapse')) === 'Regain all {Hurt} spent this fight and deal the same amount of damage. {Vanish}.');
+  give(s, 'relapse'); let hp = e.hp; C.playCard(s, 0, 0);
+  check('with nothing spent, Relapse does nothing and still vanishes', hp === e.hp && !P.hurt && s.vanish.length === 1 && s.discard.length === 0);
+  P.hurt = 3; give(s, 'clots'); C.playCard(s, 0, 0);
+  P.hurt = 2; give(s, 'callus', 'clots'); C.playCard(s, 0); C.playCard(s, 0, 0);
+  check('Hurt removed by Clots counts as spent; Callus spends none', C.spentOf(s.player, 'hurt') === 5 && !P.hurt);
+  P.haemophilia = 1; P.hurt = 4; give(s, 'clots'); C.playCard(s, 0, 0);
+  check('Hurt kept by Haemophilia is not spent', C.spentOf(s.player, 'hurt') === 5 && P.hurt === 4);
+  give(s, 'relapse'); e.statuses.exposed = 1;
+  const text = C.describeCard(data, C.cardOf(s, s.hand[0]), s, e), shown = Number(/damage \(\[(\d+)\]\)/.exec(text)[1]);
+  hp = e.hp; C.playCard(s, 0, 0);
+  check('Relapse gives back the 5 spent Hurt on top of what is held', P.hurt === 9);
+  check('and deals that much damage, as previewed on the enemy (5, raised by Exposed)', hp - e.hp === 7 && shown === 7);
+  check('regaining Hurt does not erase the spent tally', C.spentOf(s.player, 'hurt') === 5);
+  check('a new fight starts with nothing spent', C.spentOf(fresh().player, 'hurt') === 0);
 }
 
 // ---- automated fights: a simple player that never overspends vs one that overspends freely ----
