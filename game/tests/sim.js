@@ -30,7 +30,7 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
   const custom = ['bone_shutter', 'bone_shutter', 'bone_shutter', 'bone_shutter', 'knuckle_bloom', 'knuckle_bloom', 'unhinge'];
   const s = C.createCombat(data, { characterId: 'ward', encounterId: 'ick_hound_pack', seed: 5, deck: custom });
   check('a test deck replaces the starting deck for that fight only',
-    [...s.draw, ...s.hand].map((c) => c.id).sort().join() === [...custom].sort().join() && data.characters[0].deck.length === 15);
+    [...s.draw, ...s.hand].map((c) => c.id).sort().join() === [...custom].sort().join() && data.characters[0].deck.length === 16);
   const withDecks = applyEdits(data, { decks: { blocky: { name: 'Blocky', character: 'ward', cards: custom }, bad: { name: 'Bad', character: 'ward', cards: ['nope'] }, empty: { name: 'Empty', character: 'ward', cards: [] } } });
   const dp = validate(withDecks);
   check('saved test decks load, and broken ones are reported', withDecks.decks.length === 3 && dp.length === 2 && dp.some((p) => p.includes('"Bad"')) && dp.some((p) => p.includes('"Empty"')));
@@ -250,6 +250,12 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
   check('and deals that much damage, as previewed on the enemy (5, raised by Exposed)', hp - e.hp === 7 && shown === 7);
   check('regaining Hurt does not erase the spent tally', C.spentOf(s.player, 'hurt') === 5);
   check('a new fight starts with nothing spent', C.spentOf(fresh().player, 'hurt') === 0);
+}
+
+{
+  const s = fresh(); give(s, 'pin_prick'); const hp = s.player.hp; C.playCard(s, 0);
+  check('Pin Prick gives 1 Hurt for 1 Vit and costs no health', s.player.statuses.hurt === 1 && s.player.hp === hp && s.player.vit === data.rules.vitPerTurn - 1
+    && C.describeCard(data, data.cards.find((c) => c.id === 'pin_prick')) === 'Gain [1] {Hurt}.');
 }
 
 // ---- automated fights: a simple player that never overspends vs one that overspends freely ----

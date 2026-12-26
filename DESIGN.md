@@ -114,7 +114,13 @@ Every character should have **three main archetypes**, plus ways for savvy playe
 
 **Hurt spent this fight** is tallied by the engine: Hurt taken away by a "Remove all Hurt" effect counts; Hurt kept by Haemophilia does not; regaining Hurt does not lower the tally; it starts at 0 each fight. The Hurt Hack's tooltip shows it.
 
-**Relapse (Miguel, 2026-12-26):** "Regain all Hurt spent this fight and deal the same amount of damage. Vanish." One hit on one enemy. Vit cost 2 and one copy in the starting deck are placeholders.
+**Relapse (Miguel, 2026-12-26):** "Regain all Hurt spent this fight and deal the same amount of damage. Vanish." One hit on one enemy. Costs 1 Vit (Miguel: vanishing keeps it from being overpowered). One copy in the starting deck is a placeholder.
+
+**High Hurt is never dangerous in itself (Miguel, 2026-12-26).** Making Hurt risky would cap the "gain as much Hurt as possible" archetype. What makes Hurt consequential is the health it costs to gain.
+
+**Pin Prick (Miguel, 2026-12-26):** "Gain 1 Hurt." Costs 1 Vit and deals no damage to the Ward: a way to gain Hurt without losing health.
+
+**Costs and numbers** on all Mods so far are working values; Miguel will revisit them in a balance pass at the end.
 
 **Not built yet for these archetypes:** damage that grows as health drops (archetype 3), healing from Hurt, and more Mods that add Haemophilia.
 
@@ -206,6 +212,7 @@ Next, in order:
 Still open: card upgrades, card removal, final name for Overspend, game title.
 
 ## 6. Changelog
+- **2026-12-26** — New Mod **Pin Prick** (gain 1 Hurt, 1 Vit, no health cost). Relapse now costs 1 Vit.
 - **2026-12-26** — The Ward's three archetypes and the healing rules recorded (section 2.10). New Mod **Relapse** with painted art. The engine now tallies Hurt spent this fight, and effects can scale with it.
 - **2026-12-26** — New Mod **Callus** (4 Guard, plus 2 for each Hurt, keeps the Hurt) with painted art. New option on damage and Guard effects: extra amount for each stack of a status.
 - **2026-12-26** — Haemophilia reworked: a stack that stops one Hurt removal and is used up. The Haemophilia Patch now adds 1 stack every 2 turns if the Ward has none. New status kind `periodic_status`, new keep mode `consume`.
