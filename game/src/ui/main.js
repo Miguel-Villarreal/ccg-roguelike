@@ -76,6 +76,13 @@ function ecg(n) { // one heartbeat spike per Vit; flat line at zero
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const markup = (text) => esc(text).replace(/\[([^\]|]+)(?:\|\w+)?\]/g, '<span class="num">$1</span>').replace(/\{(\w+)\}/g, '<span class="kw">$1</span>');
 const unbrace = (text) => String(text ?? '').replace(/[{}]/g, ''); // explanations may mark keywords in {braces}
+// The picture for a status that comes from a Patch: the Patch card that applies it, or the one whose lasting effect hands it out.
+function patchArt(id) {
+  const applies = (c, sid) => c.type === 'patch' && c.art && c.effects.some((e) => e.do === 'status' && e.status === sid);
+  const giver = data.statuses.find((d) => d.kind === 'periodic_status' && d.gives === id);
+  const card = data.cards.find((c) => applies(c, id)) || (giver && data.cards.find((c) => applies(c, giver.id)));
+  return card ? card.art : '';
+}
 const playerHacks = () => s.hacks.map((id) => data.hacks.find((h) => h.id === id)).filter(Boolean);
 
 // The Hacks the player holds, as a row of painted icons under the top bar. A Hack that counts something
@@ -85,9 +92,9 @@ function hackTray(p) {
     const n = h.counter ? p.statuses[h.counter] || 0 : null;
     // Beside a counting Hack: what guards its status from being removed (Haemophilia), with the uses left.
     const guards = !h.counter ? '' : data.statuses.filter((d) => d.kind === 'keep_status' && d.protects === h.counter && p.statuses[d.id]).map((d) => {
-      const left = C.keepsLeft(s.player, d.id), patch = data.cards.find((c) => c.type === 'patch' && c.art && c.effects.some((e) => e.do === 'status' && e.status === d.id));
+      const left = d.per === 'consume' ? p.statuses[d.id] : C.keepsLeft(s.player, d.id), art = patchArt(d.id);
       const what = data.statuses.find((x) => x.id === h.counter).name;
-      return `<span class="keep ${left ? '' : 'zero'}" style="${patch ? `background-image:url(${esc(patch.art)})` : ''}"><b class="mono">${left}</b>
+      return `<span class="keep ${left ? '' : 'zero'}" style="${art ? `background-image:url(${esc(art)})` : ''}"><b class="mono">${left}</b>
         <span class="tipbox"><h5>${esc(d.name)}</h5><p>${left ? `${esc(what)} will be kept the next ${left === 1 ? 'time' : `${left} times`} it would be removed.` : `Used up. Comes back ${d.per === 'gain' ? `after you lose all ${esc(what)} and gain it again` : d.per === 'turn' ? 'next turn' : 'next fight'}.`}</p></span></span>`;
     }).join('');
     return `<div class="hackslot">${hackOne(h, n)}${guards}</div>`;
@@ -103,13 +110,18 @@ function hackOne(h, n) {
 
 function statusBadges(unit, isPlayer = false) {
   // A status already counted on one of the player's Hack icons is not repeated as a badge.
-  const onHack = isPlayer ? playerHacks().map((h) => h.counter) : [];
+  const counted = isPlayer ? playerHacks().map((h) => h.counter).filter(Boolean) : [];
+  const onHack = [...counted, ...data.statuses.filter((d) => d.kind === 'keep_status' && counted.includes(d.protects)).map((d) => d.id)];
   const items = Object.entries(unit.statuses).filter(([id]) => !onHack.includes(id)).map(([id, n]) => {
     const d = data.statuses.find((x) => x.id === id);
     // A status left by a Patch shows as a small round icon with the Patch's picture and its stacks.
-    const patch = data.cards.find((c) => c.type === 'patch' && c.art && c.effects.some((e) => e.do === 'status' && e.status === id));
-    if (patch) return `<span class="pt" style="background-image:url(${esc(patch.art)})"><b class="mono">${n}</b><span class="tipbox"><h5>${esc(d.name)}</h5><p>${markup(d.description)}</p></span></span>`;
-    return `<span class="st ${d.good ? 'good' : ''}" title="${esc(d.name)}: ${esc(unbrace(d.description))}">${esc(d.name)} ${n}</span>`;
+    // One that acts every few turns shows the turns left until it next acts instead of its stacks.
+    const art = patchArt(id), text = C.statusText(data, d);
+    if (art) {
+      const wait = d.kind === 'periodic_status' && isPlayer ? C.turnsUntil(s, s.player, id) : null;
+      return `<span class="pt ${wait === null ? '' : 'clock'}" style="background-image:url(${esc(art)})"><b class="mono">${wait === null ? n : wait}</b><span class="tipbox"><h5>${esc(d.name)}</h5><p>${markup(text)}${wait === null ? '' : ` Next in ${wait} ${wait === 1 ? 'turn' : 'turns'}.`}</p></span></span>`;
+    }
+    return `<span class="st ${d.good ? 'good' : ''}" title="${esc(d.name)}: ${esc(unbrace(text))}">${esc(d.name)} ${n}</span>`;
   });
   return items.length ? `<div class="sts">${items.join('')}</div>` : '';
 }
@@ -136,7 +148,7 @@ function cardHTML(c, { i = '', toll = false, cls = '', style = '', plain = false
   return `<div class="card ${c.type} ${cost ? 'over' : ''} ${cls}" data-i="${i}" style="${style}">
       <div class="art" style="background-image:url(${c.art})"></div>
       <div class="cost">${c.cost}</div><div class="toll"><img src="art/icon-health.webp" alt="health">−${cost}</div>
-      <div class="body"><div class="type">${c.type === 'patch' ? 'Patch' : `Mod · ${c.type}`}</div><h3>${c.name}</h3><p>${t.html}</p></div>${t.tips}</div>`;
+      <div class="body"><div class="type">${c.type === 'patch' ? 'Patch' : `Mod · ${c.type}`}</div><h3>${c.name}</h3><p class="${t.html.replace(/<[^>]+>/g, '').length > 52 ? 'long' : ''}">${t.html}</p></div>${t.tips}</div>`;
 }
 
 // Pile viewer. The draw pile is shown sorted by name, never in draw order, so it gives nothing away.

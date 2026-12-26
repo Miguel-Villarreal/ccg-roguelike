@@ -265,3 +265,5 @@
   .keep .tipbox{position:absolute;left:0;top:calc(100% + 10px);width:220px;display:none;border-left-color:var(--violet)}
   .keep .tipbox h5{color:#c9a6ff}
   .keep:hover .tipbox{display:block}
+  .pt.clock>b{border-color:#3df2d0;color:#3df2d0;border-radius:3px}
+  .card p.long{font-size:12.5px;line-height:1.2}

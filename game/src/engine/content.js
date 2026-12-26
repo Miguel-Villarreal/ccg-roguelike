@@ -67,6 +67,8 @@ export function validate(data) {
     } else problems.push(`Enemy "${e.name}": choose how it picks moves.`);
   }
   for (const st of data.statuses) {
+    if (st.kind === 'periodic_status' && !has(data.statuses, st.gives)) problems.push(`Status "${st.name}": pick the status it gives.`);
+    if (st.kind === 'periodic_status' && !(Number.isInteger(st.every) && st.every >= 1)) problems.push(`Status "${st.name}": "every how many turns" must be 1 or more.`);
     if (st.kind === 'keep_status' && !has(data.statuses, st.protects)) problems.push(`Status "${st.name}": pick the status it keeps from being removed.`);
   }
   for (const f of data.encounters) {

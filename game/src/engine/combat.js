@@ -146,20 +146,22 @@ function addStatus(s, unit, id, amount) {
 export function keeperOf(s, unit, statusId, regained = false) {
   for (const [id, n] of Object.entries(unit.statuses)) {
     const d = statusDef(s, id);
-    const used = regained && d.per === 'gain' ? 0 : (unit.kept || {})[id] || 0;
+    const used = d.per === 'consume' || (regained && d.per === 'gain') ? 0 : (unit.kept || {})[id] || 0;
     if (d.kind === 'keep_status' && d.protects === statusId && n > used) return d;
   }
   return null;
 }
 // Uses a guarding status has left right now (its stacks minus the uses spent).
 export const keepsLeft = (unit, keeperId) => Math.max(0, (unit.statuses[keeperId] || 0) - ((unit.kept || {})[keeperId] || 0));
+// `per: 'consume'`: each stack works once and is then used up (Haemophilia); the `kept` tally is not used for it.
 function clearStatus(s, unit, id) {
   const had = unit.statuses[id] || 0;
   if (!had) return;
   const keeper = keeperOf(s, unit, id);
   if (keeper) {
     unit.kept = unit.kept || {};
-    unit.kept[keeper.id] = (unit.kept[keeper.id] || 0) + 1;
+    if (keeper.per === 'consume') { unit.statuses[keeper.id] -= 1; if (unit.statuses[keeper.id] <= 0) delete unit.statuses[keeper.id]; }
+    else unit.kept[keeper.id] = (unit.kept[keeper.id] || 0) + 1;
     emit(s, { t: 'kept', who: who(s, unit), status: id, by: keeper.id });
     return;
   }
@@ -221,7 +223,29 @@ function turnStartStatuses(s, unit) {
   for (const [id, n] of Object.entries(unit.statuses)) {
     const d = statusDef(s, id);
     if (d.kind === 'turn_start_damage' && n > 0) loseHealth(s, unit, d.value * n, id);
+    // 'periodic_status': every `every` of its owner's turns after it was gained, it gives `value` stacks of `gives`
+    // (only when the owner has none, if `onlyIfNone`).
+    if (d.kind === 'periodic_status' && n > 0) {
+      unit.timers = unit.timers || {};
+      unit.timers[id] = (unit.timers[id] || 0) + 1;
+      if (unit.timers[id] >= (d.every || 1)) {
+        unit.timers[id] = 0;
+        if (!(d.onlyIfNone && unit.statuses[d.gives] > 0)) { emit(s, { t: 'periodic', who: who(s, unit), status: id }); addStatus(s, unit, d.gives, d.value); }
+      }
+    }
   }
+}
+// Owner's turns until a periodic status next acts (shown on its icon).
+export const turnsUntil = (s, unit, id) => (statusDef(s, id).every || 1) - ((unit.timers || {})[id] || 0);
+// A status's explanation. Periodic statuses write their own from their numbers unless one was typed in.
+export function statusText(data, st) {
+  if (st.description) return st.description;
+  if (st.kind === 'periodic_status') {
+    const g = data.statuses.find((x) => x.id === st.gives), name = g ? g.name : '?', n = st.value, every = st.every || 1;
+    const when = every === 1 ? 'Every turn' : `Every ${every} turns`, stacks = `${n} ${n === 1 ? 'stack' : 'stacks'}`;
+    return st.onlyIfNone ? `${when}, if you have no {${name}}, add ${stacks}.` : `${when}, add ${stacks} of {${name}}.`;
+  }
+  return '';
 }
 function turnEndStatuses(s, unit) {
   for (const id of Object.keys(unit.statuses)) {
@@ -441,6 +465,7 @@ export function describeCard(data, card, s = null, target = null) {
       continue;
     }
     // A Patch reads as the stacks it adds; what the status does is in its tooltip (Miguel's wording, 2026-12-26).
+    if (card.type === 'patch' && d && d.kind === 'periodic_status') { other.push(statusText(data, d).replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase())); continue; }
     if (card.type === 'patch' && d) { other.push(`add [${eff.amount}] ${eff.amount === 1 ? 'stack' : 'stacks'} of {${d.name}}`); if (src) src.statuses[d.id] = (src.statuses[d.id] || 0) + eff.amount; continue; }
     const onFoes = eff.do === 'damage' || (d && !d.good && eff.target !== 'self');
     const all = onFoes && (eff.target ? eff.target === 'all_enemies' : cardAll);
@@ -481,5 +506,5 @@ export function describeHack(data, hack) {
 export function keywordText(data, word) {
   if (data.keywords[word]) return data.keywords[word];
   const st = data.statuses.find((x) => x.name === word);
-  return st ? st.description : '';
+  return st ? statusText(data, st) : '';
 }

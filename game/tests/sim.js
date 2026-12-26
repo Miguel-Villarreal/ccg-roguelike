@@ -166,53 +166,50 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
 
 {
   // Patches, the Vanish pile and Haemophilia.
-  const s = fresh(); const e = s.enemies[0]; e.hp = e.maxHp = 999; e.guard = 0; s.player.hp = s.player.maxHp = 999;
-  s.draw = []; s.discard = []; give(s, 'haemophilia', 'clots', 'clots', 'clots'); s.player.vit = 9; s.player.statuses.hurt = 2;
-  check('a Patch reads as the stacks it adds', C.describeCard(data, C.cardOf(s, s.hand[0])) === 'Add [1] stack of {Haemophilia}.' && C.keywordText(data, 'Haemophilia').startsWith('Stacks of {Hurt} are not removed'));
+  const s = fresh(); s.enemies.forEach((x) => { x.hp = x.maxHp = 9999; x.guard = 0; }); s.player.hp = s.player.maxHp = 9999;
+  const e = s.enemies[0], P = s.player.statuses, next = () => { C.endTurn(s); while (C.enemyStep(s)); s.player.vit = 99; };
+  s.draw = []; s.discard = []; give(s, 'haemophilia', 'clots'); s.player.vit = 99; P.hurt = 4;
+  check('the Patch reads as Miguel worded it', C.describeCard(data, C.cardOf(s, s.hand[0])) === 'Every 2 turns, if you have no {Haemophilia}, add 1 stack.');
   C.playCard(s, 0);
-  check('a played Patch goes to the Vanish pile, not the discard pile, and stays active', s.vanish.map((c) => c.id).join() === 'haemophilia' && s.discard.length === 0 && s.player.statuses.haemophilia === 1);
-  check('Clots says when its Hurt will be kept', C.describeCard(data, C.cardOf(s, s.hand[0]), s).includes('[kept]'));
-  C.playCard(s, 0, 0);
-  check('Haemophilia keeps Hurt the first time it would be removed', e.hp === 999 - 12 && s.player.statuses.hurt === 2);
-  check('Clots stops saying so once the keep is used', !C.describeCard(data, C.cardOf(s, s.hand[0]), s).includes('[kept]'));
-  C.playCard(s, 0, 0);
-  check('the second time, with no Hurt gained in between, Hurt is removed', e.hp === 999 - 24 && !s.player.statuses.hurt && C.keepsLeft(s.player, 'haemophilia') === 0);
-  s.player.statuses.hurt = 1; s.enemies.forEach((x) => { x.intent = x.def.moves[0].id; });
-  C.endTurn(s); while (C.enemyStep(s));
+  check('a played Patch goes to the Vanish pile, not the discard pile, and stays active', s.vanish.map((c) => c.id).join() === 'haemophilia' && s.discard.length === 0 && P.haemophilia_patch === 1);
+  check('playing the Patch gives no Haemophilia yet, and shows 2 turns to go', !P.haemophilia && C.turnsUntil(s, s.player, 'haemophilia_patch') === 2);
+  next();
+  check('after 1 turn: still none, 1 turn to go', !P.haemophilia && C.turnsUntil(s, s.player, 'haemophilia_patch') === 1);
+  next();
+  check('after 2 turns: 1 stack of Haemophilia', P.haemophilia === 1);
   check('the Patch card does not come back this fight', ![...s.draw, ...s.hand, ...s.discard].some((c) => c.id === 'haemophilia') && s.vanish.length === 1);
-  // Miguel's example: 4 Hurt and 1 Haemophilia.
-  const m = fresh(); m.enemies.forEach((x) => { x.hp = x.maxHp = 999; x.guard = 0; }); m.player.hp = m.player.maxHp = 999;
-  m.player.statuses.haemophilia = 1; m.player.statuses.hurt = 4; m.player.vit = 99;
-  const left = () => C.keepsLeft(m.player, 'haemophilia');
-  give(m, 'clots'); C.playCard(m, 0, 0);
-  check('4 Hurt, 1 Haemophilia, Clots: still 4 Hurt, protection used', m.player.statuses.hurt === 4 && left() === 0);
-  give(m, 'gland_surge'); C.playCard(m, 0);
-  check('gaining Hurt while some is held does not bring the protection back', m.player.statuses.hurt === 5 && left() === 0);
-  C.endTurn(m); while (C.enemyStep(m));
-  check('nor does a new turn', left() === 0);
-  give(m, 'clots'); m.player.vit = 99;
-  check('Clots no longer says kept', !C.describeCard(data, C.cardOf(m, m.hand[0]), m).includes('[kept]'));
-  C.playCard(m, 0, 0);
-  check('the next Clots removes all Hurt, and the protection is still gone at 0 Hurt', !m.player.statuses.hurt && left() === 0);
-  give(m, 'gland_surge'); C.playCard(m, 0);
-  check('it comes back when Hurt starts building up again from 0', m.player.statuses.hurt === 1 && left() === 1);
-  give(m, 'clots'); C.playCard(m, 0, 0);
-  check('and then keeps Hurt once more', m.player.statuses.hurt === 1 && left() === 0);
-  m.player.statuses.hurt = 0; delete m.player.statuses.hurt; give(m, 'clots'); m.player.vit = 0;
-  check('Clots paid by Overspend at 0 Hurt says kept, because its own Hurt brings the protection back', C.describeCard(data, C.cardOf(m, m.hand[0]), m).includes('[kept]'));
-  C.playCard(m, 0, 0);
-  check('and that is what happens', m.player.statuses.hurt === 1 && left() === 0);
+  next(); next();
+  check('2 turns later, already holding a stack: no second stack', P.haemophilia === 1);
+  give(s, 'clots', 'clots', 'gland_surge');
+  check('Clots says when its Hurt will be kept', C.describeCard(data, C.cardOf(s, s.hand[0]), s).includes('[kept]'));
+  let hp = e.hp; C.playCard(s, 0, 0);
+  check('a stack of Haemophilia keeps Hurt once and is used up', hp - e.hp === 20 && P.hurt === 4 && !P.haemophilia);
+  check('Clots stops saying so', !C.describeCard(data, C.cardOf(s, s.hand[0]), s).includes('[kept]'));
+  C.playCard(s, 1);
+  check('gaining Hurt does not bring Haemophilia back', P.hurt === 5 && !P.haemophilia);
+  C.playCard(s, 0, 0);
+  check('with no Haemophilia, Clots removes all Hurt', !P.hurt);
+  next(); next();
+  check('2 turns on, with none held, the Patch adds a stack again', P.haemophilia === 1);
+  give(s, 'haemophilia'); C.playCard(s, 0); next(); next();
+  check('a second copy of the Patch cannot push Haemophilia past 1 stack', P.haemophilia === 1 && P.haemophilia_patch === 2);
+  P.haemophilia = 2; P.hurt = 1; give(s, 'clots', 'clots', 'clots'); C.playCard(s, 0, 0); C.playCard(s, 0, 0); C.playCard(s, 0, 0);
+  check('stacks from other sources work one at a time (2 stacks keep Hurt twice)', !P.hurt && !P.haemophilia);
   const again = fresh();
-  check('a new fight starts with the Patch back in the deck and an empty Vanish pile', [...again.draw, ...again.hand].some((c) => c.id === 'haemophilia') && again.vanish.length === 0 && !again.player.statuses.haemophilia);
-  const once = { ...data, statuses: data.statuses.map((x) => (x.id === 'haemophilia' ? { ...x, per: 'fight' } : x)) };
-  const f = C.createCombat(once, { characterId: 'ward', encounterId: 'ick_street_pair', seed: 1 }); f.enemies.forEach((x) => { x.hp = x.maxHp = 999; }); f.player.hp = 999;
-  f.player.statuses.haemophilia = 1; f.player.statuses.hurt = 1; f.player.vit = 9; give(f, 'clots'); C.playCard(f, 0, 0);
-  C.endTurn(f); while (C.enemyStep(f)); give(f, 'clots'); C.playCard(f, 0, 0);
-  check('set to once per fight, Haemophilia keeps Hurt only the first time', !f.player.statuses.hurt);
+  check('a new fight starts with the Patch back in the deck and an empty Vanish pile', [...again.draw, ...again.hand].some((c) => c.id === 'haemophilia') && again.vanish.length === 0 && !again.player.statuses.haemophilia_patch);
+  for (const per of ['gain', 'turn', 'fight']) {
+    const alt = { ...data, statuses: data.statuses.map((x) => (x.id === 'haemophilia' ? { ...x, per } : x)) };
+    const f = C.createCombat(alt, { characterId: 'ward', encounterId: 'ick_street_pair', seed: 1 }); f.enemies.forEach((x) => { x.hp = x.maxHp = 9999; }); f.player.hp = f.player.maxHp = 9999;
+    const F = f.player.statuses; F.haemophilia = 1; F.hurt = 1; f.player.vit = 99; give(f, 'clots', 'clots'); C.playCard(f, 0, 0);
+    const first = F.hurt === 1 && F.haemophilia === 1; C.playCard(f, 0, 0); const second = !F.hurt;
+    C.endTurn(f); while (C.enemyStep(f)); f.player.vit = 99; F.hurt = 1; give(f, 'clots'); C.playCard(f, 0, 0);
+    check(`the other "how often" setting (${per}) still works`, first && second && (per === 'turn' ? F.hurt === 1 : !F.hurt));
+  }
   const o = fresh(); give(o, 'clots'); o.player.vit = 0; const oe = o.enemies[0]; oe.hp = oe.maxHp = 99; oe.guard = 0;
   const said = /\[×(\d+)\]/.exec(C.describeCard(data, C.cardOf(o, o.hand[0]), o))[1]; C.playCard(o, 0, 0);
   check('the hit count shown on Clots includes the Hurt from its own Overspend', Number(said) === 2 && oe.hp === 99 - 8);
   check('a status that keeps a missing status is reported', validate({ ...data, statuses: data.statuses.map((x) => (x.id === 'haemophilia' ? { ...x, protects: 'nope' } : x)) }).length === 1);
+  check('a status that gives a missing status is reported', validate({ ...data, statuses: data.statuses.map((x) => (x.id === 'haemophilia_patch' ? { ...x, gives: 'nope' } : x)) }).length === 1);
 }
 
 // ---- automated fights: a simple player that never overspends vs one that overspends freely ----
