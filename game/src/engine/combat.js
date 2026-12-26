@@ -183,6 +183,16 @@ export function overspendToll(s, card) {
   return over * s.data.rules.overspend.healthPerVit;
 }
 
+// All the health playing this Mod right now would take from the Ward: the Overspend toll plus any
+// "lose health" effects of its own. The UI previews this on the Ward's health bar.
+export function healthCost(s, card) {
+  let n = overspendToll(s, card);
+  for (const eff of card.effects) {
+    if (eff.do === 'lose_health' && (!eff.target || eff.target === 'self' || eff.target === 'player')) n += eff.amount * (eff.times || 1);
+  }
+  return Math.min(n, s.player.hp);
+}
+
 export function canPlay(s, handIndex) {
   if (s.phase !== 'player') return false;
   const inst = s.hand[handIndex];
