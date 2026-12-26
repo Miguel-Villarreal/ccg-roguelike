@@ -43,6 +43,7 @@ export function createCombat(data, { characterId, encounterId, seed = 1, deck = 
     draw: [],
     hand: [],
     discard: [],
+    vanish: [], // Mods gone for the rest of this fight (played Patches, and any Mod marked "vanish")
     enemyQueue: [],
     events: [],
     // Hacks the player holds in this fight. For now that is the character's base Hack; Hacks gained during a run join it later.
@@ -133,6 +134,34 @@ function addStatus(s, unit, id, amount) {
   emit(s, { t: 'status', who: who(s, unit), status: id, amount });
 }
 
+// A status of kind 'keep_status' guards another status (`protects`): the first time that status would be removed,
+// it stays. One use per stack, and the uses come back each turn (`per: 'turn'`) or never (`per: 'fight'`).
+// Returns the guarding status that would step in right now, or null. Used by the rules and by card text alike.
+export function keeperOf(s, unit, statusId) {
+  for (const [id, n] of Object.entries(unit.statuses)) {
+    const d = statusDef(s, id);
+    if (d.kind === 'keep_status' && d.protects === statusId && n > ((unit.kept || {})[id] || 0)) return d;
+  }
+  return null;
+}
+function clearStatus(s, unit, id) {
+  const had = unit.statuses[id] || 0;
+  if (!had) return;
+  const keeper = keeperOf(s, unit, id);
+  if (keeper) {
+    unit.kept = unit.kept || {};
+    unit.kept[keeper.id] = (unit.kept[keeper.id] || 0) + 1;
+    emit(s, { t: 'kept', who: who(s, unit), status: id, by: keeper.id });
+    return;
+  }
+  delete unit.statuses[id];
+  emit(s, { t: 'status', who: who(s, unit), status: id, amount: -had });
+}
+// Uses of per-turn keepers come back at the start of the owner's turn.
+function refreshKeepers(s, unit) {
+  for (const id of Object.keys(unit.kept || {})) if (statusDef(s, id).per !== 'fight') delete unit.kept[id];
+}
+
 // ---------- effects: the building blocks every Mod and enemy move is made of ----------
 // Each effect: { do, amount, times?, repeatPer?, status?, target? }.
 // repeatPer (damage only): a status id; the hit repeats once more for each stack of it the source has when the effect starts.
@@ -168,7 +197,7 @@ function resolveEffects(s, effects, source, chosen, cardTarget) {
         if (eff.do === 'damage') { const lost = dealDamage(s, source, tg, eff.amount); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
         else if (eff.do === 'guard') { tg.guard += eff.amount; emit(s, { t: 'guard', who: who(s, tg), amount: eff.amount }); }
         else if (eff.do === 'status') addStatus(s, tg, eff.status, eff.amount);
-        else if (eff.do === 'clear_status') { const had = tg.statuses[eff.status] || 0; if (had) { delete tg.statuses[eff.status]; emit(s, { t: 'status', who: who(s, tg), status: eff.status, amount: -had }); } }
+        else if (eff.do === 'clear_status') clearStatus(s, tg, eff.status);
         else if (eff.do === 'lose_health') { const lost = loseHealth(s, tg, eff.amount, 'effect'); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
         else if (eff.do === 'vit') { if (tg === s.player) s.player.vit += eff.amount; }
         else if (eff.do === 'draw') { if (tg === s.player) draw(s, eff.amount); }
@@ -214,6 +243,7 @@ function startPlayerTurn(s) {
   // The player's timed statuses tick down here, after the enemies have acted, so an intent
   // number shown during the player's turn is exactly the damage that lands.
   if (s.turn > 1) turnEndStatuses(s, s.player);
+  refreshKeepers(s, s.player);
   if (checkEnd(s)) return;
   s.player.vit = (r.carryOverVit ? s.player.vit : 0) + r.vitPerTurn;
   draw(s, r.handSize);
@@ -237,6 +267,9 @@ export function healthCost(s, card) {
   }
   return Math.min(n, s.player.hp);
 }
+
+// A played Patch always leaves for the Vanish pile; any other Mod does if it is marked "vanish".
+export const vanishes = (card) => card.type === 'patch' || card.vanish === true;
 
 export function canPlay(s, handIndex) {
   if (s.phase !== 'player') return false;
@@ -267,7 +300,7 @@ export function playCard(s, handIndex, targetIndex = null) {
   const toll = overspendToll(s, card);
   s.player.vit = Math.max(0, s.player.vit - card.cost);
   s.hand.splice(handIndex, 1);
-  s.discard.push(inst);
+  (vanishes(card) ? s.vanish : s.discard).push(inst);
   emit(s, { t: 'play', card: card.id, target: targetIndex });
   if (toll > 0) selfDamaged(s, loseHealth(s, s.player, toll, 'overspend'));
   resolveEffects(s, card.effects, s.player, chosen, card.target);
@@ -337,6 +370,7 @@ export function enemyStep(s) {
   const e = s.enemies[i];
   if (e && alive(e)) {
     if (s.data.rules.guardExpires) e.guard = 0;
+    refreshKeepers(s, e);
     turnStartStatuses(s, e);
     if (alive(e)) {
       const m = moveOf(e);
@@ -366,6 +400,16 @@ function checkEnd(s) {
 export function describeCard(data, card, s = null, target = null) {
   if (card.text) return card.text;
   const src = s ? { statuses: { ...s.player.statuses } } : null;
+  // Statuses the player's Hacks hand out each time he damages himself (Hurt): counted for the Overspend toll this Mod
+  // would cost right now and for its own "lose health" effects, so numbers that depend on them are exact.
+  const selfHit = () => {
+    if (!src) return;
+    for (const id of s.hacks) for (const tr of byId(data.hacks, id).triggers || []) {
+      if (tr.when !== 'self_damage') continue;
+      for (const e of tr.effects) if (e.do === 'status' && (!e.target || e.target === 'self')) src.statuses[e.status] = (src.statuses[e.status] || 0) + e.amount;
+    }
+  };
+  if (s && card.cost !== undefined && s.hand.some((inst) => inst.id === card.id) && overspendToll(s, card) > 0) selfHit();
   const foeNow = s && target ? { statuses: { ...target.statuses } } : null;
   const shownDamage = (eff) => {
     if (!src) return `${eff.amount}`;
@@ -379,10 +423,15 @@ export function describeCard(data, card, s = null, target = null) {
     const times = eff.times > 1 ? ` ${eff.times} times` : '';
     const d = eff.do === 'status' ? byId(data.statuses, eff.status) : null;
     if (eff.do === 'clear_status') {
-      other.push(`remove all {${byId(data.statuses, eff.status).name}}`);
-      if (src && (!eff.target || eff.target === 'self' || eff.target === 'player')) delete src.statuses[eff.status];
+      const onSelf = !eff.target || eff.target === 'self' || eff.target === 'player';
+      // In a fight, say so when a Patch will keep the status this time.
+      const keeper = s && onSelf && (src.statuses[eff.status] || 0) > 0 ? keeperOf(s, s.player, eff.status) : null;
+      other.push(`remove all {${byId(data.statuses, eff.status).name}}${keeper ? ' ([kept])' : ''}`);
+      if (src && onSelf && !keeper) delete src.statuses[eff.status];
       continue;
     }
+    // A Patch reads as the stacks it adds; what the status does is in its tooltip (Miguel's wording, 2026-12-26).
+    if (card.type === 'patch' && d) { other.push(`add [${eff.amount}] ${eff.amount === 1 ? 'stack' : 'stacks'} of {${d.name}}`); if (src) src.statuses[d.id] = (src.statuses[d.id] || 0) + eff.amount; continue; }
     const onFoes = eff.do === 'damage' || (d && !d.good && eff.target !== 'self');
     const all = onFoes && (eff.target ? eff.target === 'all_enemies' : cardAll);
     let text;
@@ -393,7 +442,7 @@ export function describeCard(data, card, s = null, target = null) {
     }
     else if (eff.do === 'guard') text = `gain [${eff.amount}] {Guard}`;
     else if (eff.do === 'vit') text = `gain [${eff.amount}] {Vit}`;
-    else if (eff.do === 'lose_health') text = `lose [${eff.amount}] health`;
+    else if (eff.do === 'lose_health') { text = `lose [${eff.amount}] health`; if (eff.amount > 0 && (!eff.target || eff.target === 'self')) selfHit(); }
     else if (eff.do === 'draw') text = `draw [${eff.amount}]`;
     else if (d) text = d.good ? `gain [${eff.amount}] {${d.name}}` : `apply [${eff.amount}] {${d.name}}`;
     else continue;
@@ -405,6 +454,7 @@ export function describeCard(data, card, s = null, target = null) {
   }
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   const out = other.map((t) => cap(t) + '.');
+  if (card.vanish === true && card.type !== 'patch') out.push('{Vanish}.');
   if (foe.length) out.unshift(`Every enemy: ${foe.join(', ')}.`);
   return out.join(' ');
 }

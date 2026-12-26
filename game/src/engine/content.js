@@ -66,6 +66,9 @@ export function validate(data) {
       if (w.length === 0) problems.push(`Enemy "${e.name}": give at least one move a chance above 0.`);
     } else problems.push(`Enemy "${e.name}": choose how it picks moves.`);
   }
+  for (const st of data.statuses) {
+    if (st.kind === 'keep_status' && !has(data.statuses, st.protects)) problems.push(`Status "${st.name}": pick the status it keeps from being removed.`);
+  }
   for (const f of data.encounters) {
     if (!f.enemies || f.enemies.length < 1 || f.enemies.length > 3) problems.push(`Fight "${f.name}": needs one to three enemies.`);
     else if (f.enemies.some((id) => !has(data.enemies, id))) problems.push(`Fight "${f.name}": includes an enemy that no longer exists.`);

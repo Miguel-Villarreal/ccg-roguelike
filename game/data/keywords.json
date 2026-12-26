@@ -1,4 +1,6 @@
 {
   "Guard": "Blocks that much damage. Expires at the start of your next turn.",
+  "Patch": "Stays active for the rest of the fight. Its card goes to the Vanish pile when played and returns next fight.",
+  "Vanish": "When played, this card is gone until the next fight.",
   "Vit": "Your energy. Mods cost Vit. Spend more than you have and you pay in health."
 }

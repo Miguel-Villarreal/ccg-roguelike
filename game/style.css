@@ -237,3 +237,22 @@
   .hack.fire>b{animation:hackpop .6s ease-out}
   @keyframes hackfire{25%{transform:scale(1.28);box-shadow:0 0 34px rgba(255,46,160,.95),0 4px 10px #000;filter:brightness(1.6)}}
   @keyframes hackpop{25%{transform:scale(1.5);color:#fff}}
+
+  /* Patches and the Vanish pile. */
+  .card.patch{border-top:2px solid var(--violet)}
+  .card.patch .type{color:#c9a6ff}
+  .pile.vanish{right:86px;bottom:118px;transform:scale(.6);transform-origin:bottom right;opacity:.9}
+  .pile.vanish:hover{transform:scale(.6) translateY(-8px)}
+  .pile.vanish i{border-color:#6a44a8;background:repeating-linear-gradient(135deg,rgba(164,92,255,.07) 0 6px,transparent 6px 12px),linear-gradient(160deg,#241640,#0e0a18)}
+  .pile.vanish i::after{border-color:rgba(164,92,255,.6);border-style:dashed;box-shadow:0 0 12px rgba(164,92,255,.35), inset 0 0 8px rgba(164,92,255,.2)}
+  .pile.vanish .n{border-color:var(--violet);color:#c9a6ff;transform:scale(1.4)}
+  .viewer.vanish .viewhead h2{color:#c9a6ff}
+  /* A Patch on a fighter: small round painted icon under the health bar, stacks at its corner, tooltip on hover. */
+  .sts{align-items:center}
+  .pt{position:relative;width:34px;height:34px;border-radius:50%;background:#07090b center 22%/170% no-repeat;border:1px solid #6a44a8;box-shadow:0 0 10px rgba(164,92,255,.45);cursor:help}
+  .pt>b{position:absolute;right:-6px;bottom:-5px;min-width:17px;height:17px;padding:0 3px;display:grid;place-items:center;border-radius:9px;font-size:12px;font-weight:600;background:#07090b;border:1px solid var(--violet);color:#d9c2ff}
+  .pt .tipbox{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);width:220px;display:none;text-align:left;z-index:40;border-left-color:var(--violet)}
+  .pt .tipbox h5{color:#c9a6ff}
+  .pt:hover .tipbox{display:block}
+  /* Badges hang below the health bar without pushing the fighter up off the ground. */
+  .plate .sts{position:absolute;left:50%;top:100%;transform:translateX(-50%);width:230px}

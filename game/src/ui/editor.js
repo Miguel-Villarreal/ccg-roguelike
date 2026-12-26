@@ -8,14 +8,15 @@ import * as store from './storage.js';
 
 // ---------- option lists (the dropdowns) ----------
 const EFFECTS = [['damage', 'Deal damage'], ['guard', 'Gain Guard'], ['status', 'Apply a status'], ['vit', 'Gain Vit'], ['lose_health', 'Lose health'], ['draw', 'Draw Mods'], ['clear_status', 'Remove all of a status']];
-const CARD_TYPES = [['attack', 'Attack'], ['guard', 'Guard'], ['utility', 'Utility']];
+const CARD_TYPES = [['attack', 'Attack'], ['guard', 'Guard'], ['utility', 'Utility'], ['patch', 'Patch (stays active all fight, card vanishes)']];
+const KEEP_PER = [['turn', 'Once each turn'], ['fight', 'Once each fight']];
 const CARD_TARGETS = [['enemy', 'One enemy (player picks)'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
 const CARD_EFF_TARGETS = [['', 'Automatic'], ['chosen', 'The picked enemy'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
 const HACK_EFF_TARGETS = [['', 'Automatic'], ['all_enemies', 'Every enemy'], ['self', 'The owner himself']];
 const HACK_WHENS = Object.entries(HACK_WHEN);
 const ENEMY_EFF_TARGETS = [['', 'Automatic'], ['player', 'The Ward'], ['self', 'Itself']];
 const INTENTS = [['attack', 'Attack icon'], ['guard', 'Guard icon'], ['buff', 'Buff icon (strengthens itself or an ally)'], ['debuff', 'Debuff icon (weakens the Ward)']];
-const STATUS_KINDS = [['attack_add', 'Adds damage to its attacks (per stack)'], ['attack_dealt_mult', 'Multiplies damage it deals'], ['attack_taken_mult', 'Multiplies damage it takes'], ['turn_start_damage', 'Loses health at the start of its turn (per stack)'], ['counter', 'Nothing by itself: a counter that Hacks and Mods use']];
+const STATUS_KINDS = [['attack_add', 'Adds damage to its attacks (per stack)'], ['attack_dealt_mult', 'Multiplies damage it deals'], ['attack_taken_mult', 'Multiplies damage it takes'], ['turn_start_damage', 'Loses health at the start of its turn (per stack)'], ['counter', 'Nothing by itself: a counter that Hacks and Mods use'], ['keep_status', 'Keeps another status the first time it would be removed']];
 const DECAYS = [['per_turn', 'Drops by 1 each turn'], ['none', 'Never wears off']];
 const PATTERNS = [['sequence', 'Fixed order, repeating'], ['weighted', 'Random, by chance']];
 
@@ -91,12 +92,14 @@ function effectRows(path, targets) {
 function formCards() {
   return `<div class="grid">
       ${field('Name', 'name', 'text', { width: 'wide' })}
-      ${field('Type', 'type', 'select', { options: CARD_TYPES })}
+      ${field('Type', 'type', 'select', { options: CARD_TYPES, rebuild: true })}
       ${field('Vit cost', 'cost', 'int', { width: 'narrow' })}
       ${field('Aimed at', 'target', 'select', { options: CARD_TARGETS })}
       ${field('Picture', 'art', 'art', { width: 'wide' })}
       ${field('Available', 'enabled', 'bool', { hint: 'Off keeps it out of rewards once runs exist.' })}
+      ${item().type === 'patch' ? '' : field('Vanishes when played', 'vanish', 'bool', { hint: 'Goes to the Vanish pile: gone until the next fight.' })}
     </div>
+    ${item().type === 'patch' ? '<p class="note">A Patch stays active for the rest of the fight and its card goes to the Vanish pile when played. Give it an "Apply a status" effect: that status is what stays on the Ward, shown as a small icon under him with this Mod\'s picture. The card reads "Add 1 stack of ..." and the status\'s explanation (Statuses tab) is its tooltip.</p>' : ''}
     <h4>What it does, in order</h4>${effectRows('effects', CARD_EFF_TARGETS)}
     <h4>Card text</h4>
     <div class="grid">${field('Custom text (leave empty to write it automatically)', 'text', 'area', { width: 'full' })}</div>`;
@@ -144,11 +147,13 @@ function formEncounters() {
 function formStatuses() {
   return `<div class="grid">
       ${field('Name (also the keyword on cards)', 'name', 'text', { width: 'wide' })}
-      ${field('What it does', 'kind', 'select', { options: STATUS_KINDS, width: 'wide' })}
+      ${field('What it does', 'kind', 'select', { options: STATUS_KINDS, width: 'wide', rebuild: true })}
+      ${item().kind === 'keep_status' ? field('Status it keeps', 'protects', 'select', { options: ctx.data.statuses.filter((s) => s.id !== item().id).map((s) => [s.id, s.name]) }) : ''}
+      ${item().kind === 'keep_status' ? field('How often', 'per', 'select', { options: KEEP_PER, hint: 'One use per stack.' }) : ''}
       ${field('Strength', 'value', 'num', { width: 'narrow', step: 0.05 })}
       ${field('Over time', 'decay', 'select', { options: DECAYS })}
       ${field('Good for whoever has it', 'good', 'bool')}
-      ${field('Explanation shown in tooltips', 'description', 'area', { width: 'full' })}
+      ${field('Explanation shown in tooltips', 'description', 'area', { width: 'full', hint: 'Put a keyword in {braces} to colour it and give it a tooltip on cards.' })}
     </div>
     <p class="note">Strength is the amount per stack for the "adds" and "loses health" kinds, and the multiplier for the "multiplies" kinds (1.5 means 50% more, 0.75 means 25% less).</p>`;
 }
@@ -397,6 +402,10 @@ function onField(el) {
   if (path.endsWith('.times') && v <= 1) v = undefined;
   setPath(it, path, v);
   if (path.endsWith('.do')) normaliseEffect(getPath(it, path.slice(0, -3)));
+  if (path === 'kind' && tab === 'statuses') {
+    if (v === 'keep_status') { it.protects ??= ctx.data.statuses.find((s) => s.id !== it.id)?.id; it.per ??= 'turn'; }
+    else { delete it.protects; delete it.per; }
+  }
   if (path === 'pattern.type') {
     if (v === 'sequence') it.pattern = { type: 'sequence', order: it.moves.map((m) => m.id) };
     else it.pattern = { type: 'weighted', weights: Object.fromEntries(it.moves.map((m) => [m.id, 1])), maxRepeat: 2 };
@@ -417,7 +426,7 @@ function onAction(el) {
   } else if (act === 'del') {
     const users = tab === 'cards' ? [...ctx.data.characters.filter((c) => c.deck.includes(it.id)).map((c) => `${c.name}'s starting deck`), ...ctx.data.decks.filter((d) => d.cards.includes(it.id)).map((d) => `the test deck "${d.name}"`)]
       : tab === 'enemies' ? ctx.data.encounters.filter((f) => f.enemies.includes(it.id)).map((f) => `the fight "${f.name}"`)
-      : tab === 'statuses' ? [...[...ctx.data.cards, ...ctx.data.enemies.flatMap((e) => e.moves)].filter((x) => x.effects.some((e) => (e.status === it.id || e.repeatPer === it.id))).map((x) => `"${x.name}"`),
+      : tab === 'statuses' ? [...ctx.data.statuses.filter((s) => s.protects === it.id).map((s) => `the status "${s.name}"`), ...[...ctx.data.cards, ...ctx.data.enemies.flatMap((e) => e.moves)].filter((x) => x.effects.some((e) => (e.status === it.id || e.repeatPer === it.id))).map((x) => `"${x.name}"`),
           ...ctx.data.hacks.filter((h) => h.counter === it.id || (h.triggers || []).some((tr) => tr.effects.some((e) => (e.status === it.id || e.repeatPer === it.id)))).map((h) => `the Hack "${h.name}"`)]
       : tab === 'hacks' ? ctx.data.characters.filter((c) => c.baseHack === it.id).map((c) => `${c.name} (as his base Hack)`) : [];
     if (users.length) { root.querySelector('#ws-form').insertAdjacentHTML('afterbegin', `<p class="warn">Cannot delete "${esc(it.name)}" yet: it is used by ${esc(users.slice(0, 3).join(', '))}. Remove it there first.</p>`); return; }

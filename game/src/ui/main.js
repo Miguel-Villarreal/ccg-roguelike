@@ -75,6 +75,7 @@ function ecg(n) { // one heartbeat spike per Vit; flat line at zero
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const markup = (text) => esc(text).replace(/\[([^\]|]+)(?:\|\w+)?\]/g, '<span class="num">$1</span>').replace(/\{(\w+)\}/g, '<span class="kw">$1</span>');
+const unbrace = (text) => String(text ?? '').replace(/[{}]/g, ''); // explanations may mark keywords in {braces}
 const playerHacks = () => s.hacks.map((id) => data.hacks.find((h) => h.id === id)).filter(Boolean);
 
 // The Hacks the player holds, as a row of painted icons under the top bar. A Hack that counts something
@@ -93,7 +94,10 @@ function statusBadges(unit, isPlayer = false) {
   const onHack = isPlayer ? playerHacks().map((h) => h.counter) : [];
   const items = Object.entries(unit.statuses).filter(([id]) => !onHack.includes(id)).map(([id, n]) => {
     const d = data.statuses.find((x) => x.id === id);
-    return `<span class="st ${d.good ? 'good' : ''}" title="${d.name}: ${d.description}">${d.name} ${n}</span>`;
+    // A status left by a Patch shows as a small round icon with the Patch's picture and its stacks.
+    const patch = data.cards.find((c) => c.type === 'patch' && c.art && c.effects.some((e) => e.do === 'status' && e.status === id));
+    if (patch) return `<span class="pt" style="background-image:url(${esc(patch.art)})"><b class="mono">${n}</b><span class="tipbox"><h5>${esc(d.name)}</h5><p>${markup(d.description)}</p></span></span>`;
+    return `<span class="st ${d.good ? 'good' : ''}" title="${esc(d.name)}: ${esc(unbrace(d.description))}">${esc(d.name)} ${n}</span>`;
   });
   return items.length ? `<div class="sts">${items.join('')}</div>` : '';
 }
@@ -109,8 +113,9 @@ function cardText(card, plain = false, target = null) {
   const html = C.describeCard(data, card, plain ? null : s, target)
     .replace(/\[([^\]|]+)(?:\|(\w+))?\]/g, (_, n, dir) => `<span class="num ${dir || ''}">${n}</span>`)
     .replace(/\{(\w+)\}/g, (_, k) => { if (!used.includes(k)) used.push(k); return `<span class="kw">${k}</span>`; });
+  if (card.type === 'patch') used.unshift('Patch'); // every Patch explains what a Patch is
   const tips = used.length
-    ? `<div class="tips">${used.map((k) => `<div class="tipbox"><h5>${k}</h5><p>${C.keywordText(data, k)}</p></div>`).join('')}</div>` : '';
+    ? `<div class="tips">${used.map((k) => `<div class="tipbox"><h5>${k}</h5><p>${esc(unbrace(C.keywordText(data, k)))}</p></div>`).join('')}</div>` : '';
   return { html, tips };
 }
 
@@ -119,17 +124,17 @@ function cardHTML(c, { i = '', toll = false, cls = '', style = '', plain = false
   return `<div class="card ${c.type} ${cost ? 'over' : ''} ${cls}" data-i="${i}" style="${style}">
       <div class="art" style="background-image:url(${c.art})"></div>
       <div class="cost">${c.cost}</div><div class="toll"><img src="art/icon-health.webp" alt="health">−${cost}</div>
-      <div class="body"><div class="type">Mod · ${c.type}</div><h3>${c.name}</h3><p>${t.html}</p></div>${t.tips}</div>`;
+      <div class="body"><div class="type">${c.type === 'patch' ? 'Patch' : `Mod · ${c.type}`}</div><h3>${c.name}</h3><p>${t.html}</p></div>${t.tips}</div>`;
 }
 
 // Pile viewer. The draw pile is shown sorted by name, never in draw order, so it gives nothing away.
 function showPile(which) {
-  const list = which === 'draw' ? s.draw : s.discard;
+  const list = which === 'draw' ? s.draw : which === 'vanish' ? s.vanish : s.discard;
   const cards = list.map((inst) => C.cardOf(s, inst));
   if (which === 'draw') cards.sort((a, b) => a.name.localeCompare(b.name));
   else cards.reverse(); // most recently discarded first
   $('#viewer').className = `viewer show ${which}`;
-  $('#viewtitle').textContent = `${which === 'draw' ? 'Draw pile' : 'Discard pile'} · ${cards.length}`;
+  $('#viewtitle').textContent = `${which === 'draw' ? 'Draw pile' : which === 'vanish' ? 'Vanish pile' : 'Discard pile'} · ${cards.length}`;
   $('#viewgrid').innerHTML = cards.length ? cards.map((c) => cardHTML(c, { cls: 'inview' })).join('') : '<p class="empty">Empty</p>';
 }
 function hidePile() { $('#viewer').className = 'viewer'; }
@@ -141,7 +146,7 @@ function pile(el, n, discard) {
   let h = '';
   for (let k = 0; k < layers; k++) h += `<i style="transform:translate(${(discard ? 1 : -1) * k * 1.5}px,${-k * 2.5}px)${discard ? ` rotate(${tilt[k]}deg)` : ''}"></i>`;
   el.innerHTML = h + `<span class="n">${n}</span>`;
-  el.title = `${discard ? 'Discard' : 'Draw'} pile: ${n}`;
+  el.title = `${el.id === 'vanishpile' ? 'Vanish pile (gone until the next fight)' : discard ? 'Discard pile' : 'Draw pile'}: ${n}`;
 }
 
 function render() {
@@ -179,6 +184,8 @@ function render() {
 
   pile($('#drawpile'), s.draw.length, false);
   pile($('#discardpile'), s.discard.length, true);
+  pile($('#vanishpile'), s.vanish.length, true);
+  $('#vanishpile').style.display = s.vanish.length ? '' : 'none'; // only there once something has vanished
   $('#end').disabled = busy || s.phase !== 'player';
 
   costFor = sel; showCost(); // the hand was redrawn: keep the health preview only for a picked Mod
@@ -207,6 +214,7 @@ function showEvents() {
       if (ev.amount > 0) { float(ev.who, `−${ev.amount}`); const el = unitEl(ev.who); if (el) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); } }
       else if (ev.blocked > 0) float(ev.who, 'blocked', 'block');
     } else if (ev.t === 'lose') float(ev.who, `−${ev.amount}`);
+    else if (ev.t === 'kept') float(ev.who, 'kept', 'block');
     else if (ev.t === 'hack') { const el = document.querySelector(`.hack[data-id="${ev.hack}"]`); if (el) { el.classList.remove('fire'); void el.offsetWidth; el.classList.add('fire'); } }
   }
 }
@@ -356,7 +364,7 @@ document.addEventListener('pointerup', (ev) => {
   if (ev.target.closest('#openworkshop')) { openWorkshop(); return; }
   if (viewerOpen()) { if (!ev.target.closest('.card')) hidePile(); return; }
   const pileEl = ev.target.closest('.pile');
-  if (pileEl) { sel = null; setAim(null); render(); showPile(pileEl.id === 'drawpile' ? 'draw' : 'discard'); return; }
+  if (pileEl) { sel = null; setAim(null); render(); showPile(pileEl.id === 'drawpile' ? 'draw' : pileEl.id === 'vanishpile' ? 'vanish' : 'discard'); return; }
   if (ev.target.id === 'again') { newFight(); return; }
   if (ev.target.id === 'end') { endTurn(); return; }
   if (busy || s.phase !== 'player') return;
