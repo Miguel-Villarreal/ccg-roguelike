@@ -130,17 +130,19 @@ const selfDamaged = (s, lost) => { if (lost > 0) fireHacks(s, 'self_damage'); };
 function addStatus(s, unit, id, amount) {
   if (!alive(unit)) return;
   statusDef(s, id); // validates the id
+  const fromNone = !(unit.statuses[id] > 0);
   unit.statuses[id] = (unit.statuses[id] || 0) + amount;
   emit(s, { t: 'status', who: who(s, unit), status: id, amount });
-  // Gaining a status again gives back the spent uses of whatever guards it "until gained again".
-  if (amount > 0) for (const k of Object.keys(unit.kept || {})) { const d = statusDef(s, k); if (d.protects === id && d.per === 'gain') delete unit.kept[k]; }
+  // Spent uses of whatever guards this status "until gained anew" come back only once the status has been lost
+  // entirely and starts building up again; gaining more while some is still held does not bring them back.
+  if (amount > 0 && fromNone) for (const k of Object.keys(unit.kept || {})) { const d = statusDef(s, k); if (d.protects === id && d.per === 'gain') delete unit.kept[k]; }
 }
 
 // A status of kind 'keep_status' guards another status (`protects`): the first time that status would be removed,
-// it stays. One use per stack. The uses come back when the protected status is gained again (`per: 'gain'`),
+// it stays. One use per stack. The uses come back once the protected status has been lost entirely and is gained anew (`per: 'gain'`),
 // each turn (`per: 'turn'`) or never (`per: 'fight'`).
 // Returns the guarding status that would step in right now, or null. Used by the rules and by card text alike.
-// regained: work it out as if the protected status had just been gained again (for card text previews).
+// regained: work it out as if the protected status had just been gained anew from none (for card text previews).
 export function keeperOf(s, unit, statusId, regained = false) {
   for (const [id, n] of Object.entries(unit.statuses)) {
     const d = statusDef(s, id);
@@ -414,7 +416,7 @@ export function describeCard(data, card, s = null, target = null) {
     if (!src) return;
     for (const id of s.hacks) for (const tr of byId(data.hacks, id).triggers || []) {
       if (tr.when !== 'self_damage') continue;
-      for (const e of tr.effects) if (e.do === 'status' && (!e.target || e.target === 'self')) { src.statuses[e.status] = (src.statuses[e.status] || 0) + e.amount; regained.add(e.status); }
+      for (const e of tr.effects) if (e.do === 'status' && (!e.target || e.target === 'self')) { if (!(src.statuses[e.status] > 0)) regained.add(e.status); src.statuses[e.status] = (src.statuses[e.status] || 0) + e.amount; }
     }
   };
   if (s && card.cost !== undefined && s.hand.some((inst) => inst.id === card.id) && overspendToll(s, card) > 0) selfHit();

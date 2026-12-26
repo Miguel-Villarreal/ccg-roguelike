@@ -88,7 +88,7 @@ function hackTray(p) {
       const left = C.keepsLeft(s.player, d.id), patch = data.cards.find((c) => c.type === 'patch' && c.art && c.effects.some((e) => e.do === 'status' && e.status === d.id));
       const what = data.statuses.find((x) => x.id === h.counter).name;
       return `<span class="keep ${left ? '' : 'zero'}" style="${patch ? `background-image:url(${esc(patch.art)})` : ''}"><b class="mono">${left}</b>
-        <span class="tipbox"><h5>${esc(d.name)}</h5><p>${left ? `${esc(what)} will be kept the next ${left === 1 ? 'time' : `${left} times`} it would be removed.` : `Used up. Comes back ${d.per === 'gain' ? `when you gain ${esc(what)} again` : d.per === 'turn' ? 'next turn' : 'next fight'}.`}</p></span></span>`;
+        <span class="tipbox"><h5>${esc(d.name)}</h5><p>${left ? `${esc(what)} will be kept the next ${left === 1 ? 'time' : `${left} times`} it would be removed.` : `Used up. Comes back ${d.per === 'gain' ? `after you lose all ${esc(what)} and gain it again` : d.per === 'turn' ? 'next turn' : 'next fight'}.`}</p></span></span>`;
     }).join('');
     return `<div class="hackslot">${hackOne(h, n)}${guards}</div>`;
   }).join('');

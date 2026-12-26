@@ -9,7 +9,7 @@ import * as store from './storage.js';
 // ---------- option lists (the dropdowns) ----------
 const EFFECTS = [['damage', 'Deal damage'], ['guard', 'Gain Guard'], ['status', 'Apply a status'], ['vit', 'Gain Vit'], ['lose_health', 'Lose health'], ['draw', 'Draw Mods'], ['clear_status', 'Remove all of a status']];
 const CARD_TYPES = [['attack', 'Attack'], ['guard', 'Guard'], ['utility', 'Utility'], ['patch', 'Patch (stays active all fight, card vanishes)']];
-const KEEP_PER = [['gain', 'Once, and again each time that status is gained'], ['turn', 'Once each turn'], ['fight', 'Once each fight']];
+const KEEP_PER = [['gain', 'Once; again after that status is all lost and gained anew'], ['turn', 'Once each turn'], ['fight', 'Once each fight']];
 const CARD_TARGETS = [['enemy', 'One enemy (player picks)'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
 const CARD_EFF_TARGETS = [['', 'Automatic'], ['chosen', 'The picked enemy'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
 const HACK_EFF_TARGETS = [['', 'Automatic'], ['all_enemies', 'Every enemy'], ['self', 'The owner himself']];
