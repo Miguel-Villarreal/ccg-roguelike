@@ -29,6 +29,23 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
   check('a deck naming a removed Mod is reported as a problem', validate(edited).some((p) => p.includes('starting deck')));
 }
 {
+  // The number a Mod shows while held over an enemy must be the damage that enemy then takes.
+  const withCard = { ...data, cards: [...data.cards, { id: 't_open', name: 'T', type: 'attack', cost: 0, target: 'enemy', effects: [{ do: 'status', status: 'exposed', amount: 1 }, { do: 'damage', amount: 6 }] }] };
+  const shownNum = (s, i, e) => Number(/deal \[(\d+)/i.exec(C.describeCard(s.data, C.cardOf(s, s.hand[i]), s, e))[1]);
+  let ok = true;
+  for (const [st, who, card] of [['exposed', 'enemy', 'knuckle_bloom'], ['feeble', 'player', 'marrow_spike'], ['brawn', 'player', 'knuckle_bloom'], [null, null, 't_open']]) {
+    const s = C.createCombat(withCard, { characterId: 'ward', encounterId: 'ick_street_pair', seed: 3 }); give(s, card);
+    const e = s.enemies[0]; e.guard = 0; e.hp = e.maxHp = 99;
+    if (st) (who === 'enemy' ? e : s.player).statuses[st] = 2;
+    const n = shownNum(s, 0, e); C.playCard(s, 0, 0);
+    if (99 - e.hp !== n) { ok = false; console.log(`      ${card}/${st}: shown ${n}, dealt ${99 - e.hp}`); }
+  }
+  check('damage previewed on a Mod over an enemy equals the damage dealt', ok);
+  const s = fresh(); give(s, 'knuckle_bloom'); s.enemies[0].statuses.exposed = 1;
+  check('a previewed number above the base value is marked as raised', C.describeCard(data, C.cardOf(s, s.hand[0]), s, s.enemies[0]).includes('[9|up]')
+    && C.describeCard(data, C.cardOf(s, s.hand[0]), s).includes('[6]'));
+}
+{
   const s = fresh();
   check('starts with full Vit and a full hand', s.player.vit === data.rules.vitPerTurn && s.hand.length === data.rules.handSize);
   check('every enemy shows an intent from turn one', s.enemies.every((e) => C.intentView(s, e).value !== ''));

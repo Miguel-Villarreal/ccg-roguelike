@@ -303,9 +303,20 @@ function checkEnd(s) {
 
 // ---------- card text, generated from the effects so it can never disagree with what the Mod does ----------
 // Keywords are wrapped in {braces}; the UI colours them and attaches tooltips.
-export function describeCard(data, card, s = null) {
+// With a fight `s`, damage numbers include the Ward's statuses. With a `target` enemy as well, they are
+// exactly what that enemy would be hit for (the preview shown while a Mod is held over it). Statuses the
+// Mod itself applies earlier in its effect list count for its later hits, as they do when it is played.
+// A number that differs from the Mod's base value is marked [n|up] or [n|down] so the UI can colour it.
+export function describeCard(data, card, s = null, target = null) {
   if (card.text) return card.text;
-  const src = s ? s.player : null;
+  const src = s ? { statuses: { ...s.player.statuses } } : null;
+  const foeNow = s && target ? { statuses: { ...target.statuses } } : null;
+  const shownDamage = (eff) => {
+    if (!src) return `${eff.amount}`;
+    const onFoe = eff.target !== 'self' && eff.target !== 'player';
+    const n = attackDamage(s, src, onFoe ? foeNow : null, eff.amount);
+    return n > eff.amount ? `${n}|up` : n < eff.amount ? `${n}|down` : `${n}`;
+  };
   const cardAll = card.target === 'all_enemies';
   const foe = [], other = [];
   for (const eff of card.effects) {
@@ -314,13 +325,17 @@ export function describeCard(data, card, s = null) {
     const onFoes = eff.do === 'damage' || (d && !d.good && eff.target !== 'self');
     const all = onFoes && (eff.target ? eff.target === 'all_enemies' : cardAll);
     let text;
-    if (eff.do === 'damage') text = `deal [${src ? attackDamage(s, src, null, eff.amount) : eff.amount}] damage${times}`;
+    if (eff.do === 'damage') text = `deal [${shownDamage(eff)}] damage${times}`;
     else if (eff.do === 'guard') text = `gain [${eff.amount}] {Guard}`;
     else if (eff.do === 'vit') text = `gain [${eff.amount}] {Vit}`;
     else if (eff.do === 'lose_health') text = `lose [${eff.amount}] health`;
     else if (eff.do === 'draw') text = `draw [${eff.amount}]`;
     else if (d) text = d.good ? `gain [${eff.amount}] {${d.name}}` : `apply [${eff.amount}] {${d.name}}`;
     else continue;
+    if (d && src) { // carry this status forward to the Mod's later hits
+      const unit = d.good || eff.target === 'self' || eff.target === 'player' ? src : foeNow;
+      if (unit) unit.statuses[d.id] = (unit.statuses[d.id] || 0) + eff.amount * (eff.times || 1);
+    }
     (all ? foe : other).push(text);
   }
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);

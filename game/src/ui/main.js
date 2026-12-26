@@ -81,10 +81,10 @@ function figure(art, height) {
 const hpBar = (u) => `<div class="hp ${u.guard ? 'guarded' : ''}"><i style="width:${(100 * u.hp) / u.maxHp}%"></i><span>${u.hp} / ${u.maxHp}</span></div>`;
 const guardBadge = (u, cls = '') => (u.guard ? `<span class="gd ${cls}"><img src="art/icon-guard.webp" alt="Guard">${u.guard}</span>` : '');
 
-function cardText(card, plain = false) {
+function cardText(card, plain = false, target = null) {
   const used = [];
-  const html = C.describeCard(data, card, plain ? null : s)
-    .replace(/\[([^\]]+)\]/g, '<span class="num">$1</span>')
+  const html = C.describeCard(data, card, plain ? null : s, target)
+    .replace(/\[([^\]|]+)(?:\|(\w+))?\]/g, (_, n, dir) => `<span class="num ${dir || ''}">${n}</span>`)
     .replace(/\{(\w+)\}/g, (_, k) => { if (!used.includes(k)) used.push(k); return `<span class="kw">${k}</span>`; });
   const tips = used.length
     ? `<div class="tips">${used.map((k) => `<div class="tipbox"><h5>${k}</h5><p>${C.keywordText(data, k)}</p></div>`).join('')}</div>` : '';
@@ -122,6 +122,7 @@ function pile(el, n, discard) {
 }
 
 function render() {
+  previewed = null; // the hand is redrawn below, so any preview text goes with it
   const p = shown ? { ...s.player, ...shown } : s.player, rate = data.rules.overspend.healthPerVit;
   $('#vit').innerHTML = `${p.vit}<small>/${data.rules.vitPerTurn}</small>`;
   $('#mon').className = 'mon' + (p.vit <= 0 ? ' over' : p.vit === 1 ? ' v1' : p.vit === 2 ? ' v2' : '');
@@ -222,9 +223,28 @@ async function endTurn() {
   busy = false; render();
 }
 
+// ---------- damage preview: while a Mod is held over an enemy, its text shows what that enemy would really take ----------
+let previewed = null; // { el, i, target } of the card whose text currently shows a preview
+function preview(el, i, target) {
+  if (previewed && (previewed.el !== el || previewed.target !== target)) {
+    const old = previewed; previewed = null;
+    if (old.el.isConnected && s.hand[old.i]) old.el.querySelector('.body p').innerHTML = cardText(C.cardOf(s, s.hand[old.i])).html;
+  }
+  if (!el || target === null || previewed) return;
+  el.querySelector('.body p').innerHTML = cardText(C.cardOf(s, s.hand[i]), false, s.enemies[target]).html;
+  previewed = { el, i, target };
+}
+// The enemy a held Mod's numbers should be worked out against, or null for none.
+function previewTarget(c, x, y) {
+  const el = document.elementFromPoint(x, y), en = el && el.closest('.enemy');
+  const i = en ? +en.dataset.i : -1;
+  if (i >= 0 && s.enemies[i].hp > 0 && aimOf(c) !== 'self') return i;
+  return null;
+}
+
 // ---------- input: click a Mod then a target, or drag a Mod onto a target ----------
 const aimOf = (c) => (!c ? '' : c.target === 'enemy' ? 'enemy' : c.target === 'all_enemies' ? 'all' : 'self');
-function setAim(c) { stage.dataset.aim = aimOf(c); stage.classList.remove('hot'); }
+function setAim(c) { stage.dataset.aim = aimOf(c); stage.classList.remove('hot'); if (!c) preview(null, 0, null); }
 function hitTest(c, x, y) {
   const el = document.elementFromPoint(x, y); if (!el) return { ok: false };
   const en = el.closest('.enemy'), me = el.closest('#ward'), aim = aimOf(c);
@@ -239,7 +259,12 @@ document.addEventListener('pointerdown', (ev) => {
   drag = { el: card, i: +card.dataset.i, x: ev.clientX, y: ev.clientY, moved: false };
 });
 document.addEventListener('pointermove', (ev) => {
-  if (!drag) return;
+  if (!drag) { // a Mod picked by click: preview against whichever enemy the pointer is over
+    if (sel !== null && !busy && s.phase === 'player' && s.hand[sel]) {
+      preview(document.querySelector(`#hand .card[data-i="${sel}"]`), sel, previewTarget(C.cardOf(s, s.hand[sel]), ev.clientX, ev.clientY));
+    }
+    return;
+  }
   const k = stage.getBoundingClientRect().width / 1600, dx = (ev.clientX - drag.x) / k, dy = (ev.clientY - drag.y) / k;
   if (!drag.moved && Math.hypot(dx, dy) < 8) return;
   const c = C.cardOf(s, s.hand[drag.i]);
@@ -252,6 +277,7 @@ document.addEventListener('pointermove', (ev) => {
   document.querySelectorAll('.enemy.hot').forEach((e) => e.classList.remove('hot'));
   stage.classList.toggle('hot', h.ok && aimOf(c) !== 'enemy');
   if (h.ok && h.el) h.el.classList.add('hot');
+  preview(drag.el, drag.i, previewTarget(c, ev.clientX, ev.clientY));
 });
 document.addEventListener('pointerup', (ev) => {
   if (drag && drag.moved) {
