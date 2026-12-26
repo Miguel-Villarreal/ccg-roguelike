@@ -7,7 +7,7 @@ import { describeHack, HACK_WHEN } from '../engine/combat.js';
 import * as store from './storage.js';
 
 // ---------- option lists (the dropdowns) ----------
-const EFFECTS = [['damage', 'Deal damage'], ['guard', 'Gain Guard'], ['status', 'Apply a status'], ['vit', 'Gain Vit'], ['lose_health', 'Lose health'], ['draw', 'Draw Mods']];
+const EFFECTS = [['damage', 'Deal damage'], ['guard', 'Gain Guard'], ['status', 'Apply a status'], ['vit', 'Gain Vit'], ['lose_health', 'Lose health'], ['draw', 'Draw Mods'], ['clear_status', 'Remove all of a status']];
 const CARD_TYPES = [['attack', 'Attack'], ['guard', 'Guard'], ['utility', 'Utility']];
 const CARD_TARGETS = [['enemy', 'One enemy (player picks)'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
 const CARD_EFF_TARGETS = [['', 'Automatic'], ['chosen', 'The picked enemy'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
@@ -76,9 +76,10 @@ function effectRows(path, targets) {
     const p = `${path}.${i}`;
     return `<div class="row eff">
       ${field('Does', `${p}.do`, 'select', { options: EFFECTS, rebuild: true })}
-      ${eff.do === 'status' ? field('Status', `${p}.status`, 'select', { options: statuses }) : ''}
-      ${field('Amount', `${p}.amount`, 'int', { width: 'narrow' })}
+      ${eff.do === 'status' || eff.do === 'clear_status' ? field('Status', `${p}.status`, 'select', { options: statuses }) : ''}
+      ${eff.do === 'clear_status' ? '' : field('Amount', `${p}.amount`, 'int', { width: 'narrow' })}
       ${eff.do === 'damage' ? field('Hits', `${p}.times`, 'int', { width: 'narrow', min: 1 }) : ''}
+      ${eff.do === 'damage' ? field('Repeat for each', `${p}.repeatPer`, 'opt', { options: [['', 'No repeat'], ...statuses.map(([id, name]) => [id, `Stack of ${name}`])] }) : ''}
       ${field('On whom', `${p}.target`, 'opt', { options: targets })}
       <span class="rowbtns"><button data-act="up" data-path="${path}" data-idx="${i}" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-act="rm" data-path="${path}" data-idx="${i}" title="Remove">✕</button></span>
     </div>`;
@@ -372,8 +373,9 @@ function flushSaves() {
 
 // ---------- reacting to edits ----------
 function normaliseEffect(eff) {
-  if (eff.do !== 'status') delete eff.status; else if (!eff.status) eff.status = ctx.data.statuses[0]?.id;
-  if (eff.do !== 'damage') delete eff.times;
+  if (eff.do !== 'status' && eff.do !== 'clear_status') delete eff.status; else if (!eff.status) eff.status = ctx.data.statuses[0]?.id;
+  if (eff.do !== 'damage') { delete eff.times; delete eff.repeatPer; }
+  if (eff.do === 'clear_status') eff.amount = 0;
 }
 function onField(el) {
   if (el.id === 'ws-fight') { playFight = el.value; return; }
@@ -415,8 +417,8 @@ function onAction(el) {
   } else if (act === 'del') {
     const users = tab === 'cards' ? [...ctx.data.characters.filter((c) => c.deck.includes(it.id)).map((c) => `${c.name}'s starting deck`), ...ctx.data.decks.filter((d) => d.cards.includes(it.id)).map((d) => `the test deck "${d.name}"`)]
       : tab === 'enemies' ? ctx.data.encounters.filter((f) => f.enemies.includes(it.id)).map((f) => `the fight "${f.name}"`)
-      : tab === 'statuses' ? [...[...ctx.data.cards, ...ctx.data.enemies.flatMap((e) => e.moves)].filter((x) => x.effects.some((e) => e.status === it.id)).map((x) => `"${x.name}"`),
-          ...ctx.data.hacks.filter((h) => h.counter === it.id || (h.triggers || []).some((tr) => tr.effects.some((e) => e.status === it.id))).map((h) => `the Hack "${h.name}"`)]
+      : tab === 'statuses' ? [...[...ctx.data.cards, ...ctx.data.enemies.flatMap((e) => e.moves)].filter((x) => x.effects.some((e) => (e.status === it.id || e.repeatPer === it.id))).map((x) => `"${x.name}"`),
+          ...ctx.data.hacks.filter((h) => h.counter === it.id || (h.triggers || []).some((tr) => tr.effects.some((e) => (e.status === it.id || e.repeatPer === it.id)))).map((h) => `the Hack "${h.name}"`)]
       : tab === 'hacks' ? ctx.data.characters.filter((c) => c.baseHack === it.id).map((c) => `${c.name} (as his base Hack)`) : [];
     if (users.length) { root.querySelector('#ws-form').insertAdjacentHTML('afterbegin', `<p class="warn">Cannot delete "${esc(it.name)}" yet: it is used by ${esc(users.slice(0, 3).join(', '))}. Remove it there first.</p>`); return; }
     if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'Click again to delete'; return; }

@@ -134,13 +134,14 @@ function addStatus(s, unit, id, amount) {
 }
 
 // ---------- effects: the building blocks every Mod and enemy move is made of ----------
-// Each effect: { do, amount, times?, status?, target? }.
+// Each effect: { do, amount, times?, repeatPer?, status?, target? }.
+// repeatPer (damage only): a status id; the hit repeats once more for each stack of it the source has when the effect starts.
 // target is optional: 'chosen' | 'self' | 'all_enemies' | 'player'. Sensible defaults apply.
 function effectTargets(s, eff, source, chosen, cardTarget) {
   const fromPlayer = source === s.player;
   let t = eff.target;
   if (!t) {
-    const helpful = eff.do === 'guard' || eff.do === 'vit' || eff.do === 'draw' || eff.do === 'lose_health' ||
+    const helpful = eff.do === 'guard' || eff.do === 'vit' || eff.do === 'draw' || eff.do === 'lose_health' || eff.do === 'clear_status' ||
       (eff.do === 'status' && statusDef(s, eff.status).good);
     if (helpful) t = 'self';
     else if (!fromPlayer) t = 'player';
@@ -152,15 +153,20 @@ function effectTargets(s, eff, source, chosen, cardTarget) {
   return chosen && alive(chosen) ? [chosen] : [];
 }
 
+// How many times an effect happens: its own hits, plus one more per stack of its repeatPer status on the source.
+export const effectTimes = (eff, source) => (eff.times || 1) + (eff.repeatPer ? source.statuses[eff.repeatPer] || 0 : 0);
+
 function resolveEffects(s, effects, source, chosen, cardTarget) {
   for (const eff of effects) {
     if (s.player.hp === 0) break;
     const targets = effectTargets(s, eff, source, chosen, cardTarget);
-    for (let k = 0; k < (eff.times || 1); k++) {
+    const times = effectTimes(eff, source);
+    for (let k = 0; k < times; k++) {
       for (const tg of targets) {
         if (eff.do === 'damage') { const lost = dealDamage(s, source, tg, eff.amount); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
         else if (eff.do === 'guard') { tg.guard += eff.amount; emit(s, { t: 'guard', who: who(s, tg), amount: eff.amount }); }
         else if (eff.do === 'status') addStatus(s, tg, eff.status, eff.amount);
+        else if (eff.do === 'clear_status') { const had = tg.statuses[eff.status] || 0; if (had) { delete tg.statuses[eff.status]; emit(s, { t: 'status', who: who(s, tg), status: eff.status, amount: -had }); } }
         else if (eff.do === 'lose_health') { const lost = loseHealth(s, tg, eff.amount, 'effect'); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
         else if (eff.do === 'vit') { if (tg === s.player) s.player.vit += eff.amount; }
         else if (eff.do === 'draw') { if (tg === s.player) draw(s, eff.amount); }
@@ -370,10 +376,19 @@ export function describeCard(data, card, s = null, target = null) {
   for (const eff of card.effects) {
     const times = eff.times > 1 ? ` ${eff.times} times` : '';
     const d = eff.do === 'status' ? byId(data.statuses, eff.status) : null;
+    if (eff.do === 'clear_status') {
+      other.push(`remove all {${byId(data.statuses, eff.status).name}}`);
+      if (src && (!eff.target || eff.target === 'self' || eff.target === 'player')) delete src.statuses[eff.status];
+      continue;
+    }
     const onFoes = eff.do === 'damage' || (d && !d.good && eff.target !== 'self');
     const all = onFoes && (eff.target ? eff.target === 'all_enemies' : cardAll);
     let text;
-    if (eff.do === 'damage') text = `deal [${shownDamage(eff)}] damage${times}`;
+    if (eff.do === 'damage') {
+      text = `deal [${shownDamage(eff)}] damage${times}`;
+      // In a fight the exact number of hits is shown too, so nothing has to be worked out by the player.
+      if (eff.repeatPer) text += `. Repeat for each {${byId(data.statuses, eff.repeatPer).name}}${src ? ` ([×${effectTimes(eff, src)}])` : ''}`;
+    }
     else if (eff.do === 'guard') text = `gain [${eff.amount}] {Guard}`;
     else if (eff.do === 'vit') text = `gain [${eff.amount}] {Vit}`;
     else if (eff.do === 'lose_health') text = `lose [${eff.amount}] health`;

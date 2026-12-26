@@ -45,7 +45,8 @@ export function validate(data) {
     effects.forEach((eff, i) => {
       if (!num(eff.amount) || eff.amount < 0) problems.push(`${where}, effect ${i + 1}: the amount must be a number, 0 or more.`);
       if (eff.times !== undefined && (!Number.isInteger(eff.times) || eff.times < 1)) problems.push(`${where}, effect ${i + 1}: hits must be 1 or more.`);
-      if (eff.do === 'status' && !has(data.statuses, eff.status)) problems.push(`${where}, effect ${i + 1}: pick a status that exists.`);
+      if (eff.repeatPer && !has(data.statuses, eff.repeatPer)) problems.push(`${where}, effect ${i + 1}: "repeat for each" names a status that no longer exists.`);
+      if ((eff.do === 'status' || eff.do === 'clear_status') && !has(data.statuses, eff.status)) problems.push(`${where}, effect ${i + 1}: pick a status that exists.`);
     });
   };
   for (const c of data.cards) {

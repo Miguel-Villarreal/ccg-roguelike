@@ -149,6 +149,20 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
   check('Hack text is generated from its triggers', C.describeHack(data, data.hacks[0]) === 'Each time you damage yourself: gain [1] {Hurt}.' && !!C.keywordText(data, 'Hurt'));
 }
 
+{
+  // Clots: 4 damage, once more per Hurt, then Hurt goes to 0.
+  const s = fresh(); const e = s.enemies[0]; e.hp = e.maxHp = 99; e.guard = 0;
+  give(s, 'clots'); C.playCard(s, 0, 0);
+  check('Clots with no Hurt hits once', e.hp === 95 && !s.player.statuses.hurt);
+  give(s, 'gland_surge', 'clots'); C.playCard(s, 0);
+  check('Clots text shows the number of hits in a fight', C.describeCard(data, C.cardOf(s, s.hand[0]), s).includes('([×2])')
+    && C.describeCard(data, C.cardOf(s, s.hand[0])) === 'Deal [4] damage. Repeat for each {Hurt}. Remove all {Hurt}.');
+  C.playCard(s, 0, 0);
+  check('Clots with 1 Hurt hits twice and removes all Hurt', e.hp === 87 && !s.player.statuses.hurt);
+  give(s, 'clots'); s.player.statuses.hurt = 2; s.player.vit = 0; C.playCard(s, 0, 0);
+  check('Overspending on Clots counts its own Hurt (2 Hurt + 1 = 4 hits)', e.hp === 71 && !s.player.statuses.hurt);
+}
+
 // ---- automated fights: a simple player that never overspends vs one that overspends freely ----
 function playFight(seed, enc, overspends) {
   const s = fresh(seed, enc);
