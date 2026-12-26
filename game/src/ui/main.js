@@ -284,12 +284,18 @@ function setCost(i) { if (i !== costFor) { costFor = i; showCost(); } }
 // ---------- input: click a Mod then a target, or drag a Mod onto a target ----------
 const aimOf = (c) => (!c ? '' : c.target === 'enemy' ? 'enemy' : c.target === 'all_enemies' ? 'all' : 'self');
 function setAim(c) { stage.dataset.aim = aimOf(c); stage.classList.remove('hot'); if (!c) preview(null, 0, null); }
-function hitTest(c, x, y) {
+// The playable area: the scene between the top bar and the hand (stage coordinates).
+function inPlayArea(x, y) {
+  const r = stage.getBoundingClientRect(), k = r.width / 1600, sx = (x - r.left) / k, sy = (y - r.top) / k;
+  return sx >= 0 && sx <= 1600 && sy >= 54 && sy <= 620;
+}
+function hitTest(c, x, y, dragging = false) {
   const el = document.elementFromPoint(x, y); if (!el) return { ok: false };
   const en = el.closest('.enemy'), me = el.closest('#ward'), aim = aimOf(c);
   if (aim === 'enemy') return en && s.enemies[+en.dataset.i].hp > 0 ? { ok: true, target: +en.dataset.i, el: en } : { ok: false };
-  // Mods with no single target (self Mods and hit-everyone Mods) can be dropped on any fighter.
-  return en || me ? { ok: true } : { ok: false };
+  // Mods with no single target (self Mods and hit-everyone Mods) can be dropped anywhere in the playable area,
+  // or clicked onto any fighter.
+  return en || me || (dragging && inPlayArea(x, y)) ? { ok: true } : { ok: false };
 }
 let drag = null;
 document.addEventListener('pointerdown', (ev) => {
@@ -314,7 +320,7 @@ document.addEventListener('pointermove', (ev) => {
     drag.moved = true; sel = null; drag.el.classList.remove('sel'); drag.el.classList.add('drag'); setAim(c); setCost(drag.i);
   }
   drag.el.style.transform = `translate(${dx}px,${dy - 30}px) scale(.82)`;
-  const h = hitTest(c, ev.clientX, ev.clientY);
+  const h = hitTest(c, ev.clientX, ev.clientY, true);
   document.querySelectorAll('.enemy.hot').forEach((e) => e.classList.remove('hot'));
   stage.classList.toggle('hot', h.ok && aimOf(c) !== 'enemy');
   if (h.ok && h.el) h.el.classList.add('hot');
@@ -322,7 +328,7 @@ document.addEventListener('pointermove', (ev) => {
 });
 document.addEventListener('pointerup', (ev) => {
   if (drag && drag.moved) {
-    const c = C.cardOf(s, s.hand[drag.i]), h = hitTest(c, ev.clientX, ev.clientY), i = drag.i; drag = null;
+    const c = C.cardOf(s, s.hand[drag.i]), h = hitTest(c, ev.clientX, ev.clientY, true), i = drag.i; drag = null;
     setAim(null);
     if (h.ok) play(i, h.target ?? null); else render();
     return;
