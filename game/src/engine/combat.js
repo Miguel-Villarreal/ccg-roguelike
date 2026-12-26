@@ -193,6 +193,10 @@ function effectTargets(s, eff, source, chosen, cardTarget) {
   return chosen && alive(chosen) ? [chosen] : [];
 }
 
+// An effect's amount: its own, plus `perAmount` more for each stack of `perStatus` the source has (guard and damage).
+// Reading a status this way never uses it up; only an explicit "remove all" effect removes stacks.
+export const effectAmount = (eff, source) => eff.amount + (eff.perStatus ? (eff.perAmount || 0) * (source.statuses[eff.perStatus] || 0) : 0);
+
 // How many times an effect happens: its own hits, plus one more per stack of its repeatPer status on the source.
 export const effectTimes = (eff, source) => (eff.times || 1) + (eff.repeatPer ? source.statuses[eff.repeatPer] || 0 : 0);
 
@@ -205,8 +209,8 @@ function resolveEffects(s, effects, source, chosen, cardTarget) {
       // Marks the start of each separate hit, so the screen can play repeated hits one at a time.
       if (eff.do === 'damage' && targets.length) emit(s, { t: 'hit', by: who(s, source) });
       for (const tg of targets) {
-        if (eff.do === 'damage') { const lost = dealDamage(s, source, tg, eff.amount); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
-        else if (eff.do === 'guard') { tg.guard += eff.amount; emit(s, { t: 'guard', who: who(s, tg), amount: eff.amount }); }
+        if (eff.do === 'damage') { const lost = dealDamage(s, source, tg, effectAmount(eff, source)); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
+        else if (eff.do === 'guard') { const n = effectAmount(eff, source); tg.guard += n; emit(s, { t: 'guard', who: who(s, tg), amount: n }); }
         else if (eff.do === 'status') addStatus(s, tg, eff.status, eff.amount);
         else if (eff.do === 'clear_status') clearStatus(s, tg, eff.status);
         else if (eff.do === 'lose_health') { const lost = loseHealth(s, tg, eff.amount, 'effect'); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
@@ -369,12 +373,12 @@ export function intentView(s, e) {
   let value = '';
   for (const eff of m.effects) {
     if (eff.do === 'damage') {
-      const n = attackDamage(s, e, s.player, eff.amount), times = eff.times || 1;
+      const n = attackDamage(s, e, s.player, effectAmount(eff, e)), times = effectTimes(eff, e);
       value = times > 1 ? `${n}×${times}` : `${n}`;
       parts.push(times > 1 ? `attack you ${times} times for ${n} damage each` : `attack you for ${n} damage`);
     } else if (eff.do === 'guard') {
-      if (!value) value = `${eff.amount}`;
-      parts.push(`gain ${eff.amount} Guard`);
+      if (!value) value = `${effectAmount(eff, e)}`;
+      parts.push(`gain ${effectAmount(eff, e)} Guard`);
     } else if (eff.do === 'status') {
       const d = statusDef(s, eff.status);
       if (!value) value = `${eff.amount}`;
@@ -448,7 +452,7 @@ export function describeCard(data, card, s = null, target = null) {
   const shownDamage = (eff) => {
     if (!src) return `${eff.amount}`;
     const onFoe = eff.target !== 'self' && eff.target !== 'player';
-    const n = attackDamage(s, src, onFoe ? foeNow : null, eff.amount);
+    const n = attackDamage(s, src, onFoe ? foeNow : null, effectAmount(eff, src));
     return n > eff.amount ? `${n}|up` : n < eff.amount ? `${n}|down` : `${n}`;
   };
   const cardAll = card.target === 'all_enemies';
@@ -481,6 +485,12 @@ export function describeCard(data, card, s = null, target = null) {
     else if (eff.do === 'draw') text = `draw [${eff.amount}]`;
     else if (d) text = d.good ? `gain [${eff.amount}] {${d.name}}` : `apply [${eff.amount}] {${d.name}}`;
     else continue;
+    if (eff.perStatus && (eff.do === 'guard' || eff.do === 'damage')) {
+      const what = eff.do === 'guard' ? 'Gain' : 'Deal', unit = eff.do === 'guard' ? '{Guard}' : 'damage';
+      if (eff.do === 'damage') text = `deal [${eff.amount}] damage${times}`; // the base number; the exact total follows
+      text += `. ${what} [${eff.perAmount || 0}] additional ${unit} for each {${byId(data.statuses, eff.perStatus).name}}`;
+      if (src) text += ` ([${eff.do === 'damage' ? shownDamage(eff).split('|')[0] : effectAmount(eff, src)}] now)`;
+    }
     if (d && src) { // carry this status forward to the Mod's later hits
       const unit = d.good || eff.target === 'self' || eff.target === 'player' ? src : foeNow;
       if (unit) unit.statuses[d.id] = (unit.statuses[d.id] || 0) + eff.amount * (eff.times || 1);

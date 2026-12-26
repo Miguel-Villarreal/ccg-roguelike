@@ -81,6 +81,8 @@ function effectRows(path, targets) {
       ${eff.do === 'clear_status' ? '' : field('Amount', `${p}.amount`, 'int', { width: 'narrow' })}
       ${eff.do === 'damage' ? field('Hits', `${p}.times`, 'int', { width: 'narrow', min: 1 }) : ''}
       ${eff.do === 'damage' ? field('Repeat for each', `${p}.repeatPer`, 'opt', { options: [['', 'No repeat'], ...statuses.map(([id, name]) => [id, `Stack of ${name}`])] }) : ''}
+      ${eff.do === 'damage' || eff.do === 'guard' ? field('Extra', `${p}.perAmount`, 'int', { width: 'narrow' }) : ''}
+      ${eff.do === 'damage' || eff.do === 'guard' ? field('for each', `${p}.perStatus`, 'opt', { options: [['', 'Nothing'], ...statuses.map(([id, name]) => [id, `Stack of ${name}`])] }) : ''}
       ${field('On whom', `${p}.target`, 'opt', { options: targets })}
       <span class="rowbtns"><button data-act="up" data-path="${path}" data-idx="${i}" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-act="rm" data-path="${path}" data-idx="${i}" title="Remove">✕</button></span>
     </div>`;
@@ -384,6 +386,7 @@ function normaliseEffect(eff) {
   if (eff.do !== 'status' && eff.do !== 'clear_status') delete eff.status; else if (!eff.status) eff.status = ctx.data.statuses[0]?.id;
   if (eff.do !== 'damage') { delete eff.times; delete eff.repeatPer; }
   if (eff.do === 'clear_status') eff.amount = 0;
+  if (eff.do !== 'damage' && eff.do !== 'guard') { delete eff.perAmount; delete eff.perStatus; }
 }
 function onField(el) {
   if (el.id === 'ws-fight') { playFight = el.value; return; }
@@ -431,8 +434,8 @@ function onAction(el) {
   } else if (act === 'del') {
     const users = tab === 'cards' ? [...ctx.data.characters.filter((c) => c.deck.includes(it.id)).map((c) => `${c.name}'s starting deck`), ...ctx.data.decks.filter((d) => d.cards.includes(it.id)).map((d) => `the test deck "${d.name}"`)]
       : tab === 'enemies' ? ctx.data.encounters.filter((f) => f.enemies.includes(it.id)).map((f) => `the fight "${f.name}"`)
-      : tab === 'statuses' ? [...ctx.data.statuses.filter((s) => s.protects === it.id || s.gives === it.id).map((s) => `the status "${s.name}"`), ...[...ctx.data.cards, ...ctx.data.enemies.flatMap((e) => e.moves)].filter((x) => x.effects.some((e) => (e.status === it.id || e.repeatPer === it.id))).map((x) => `"${x.name}"`),
-          ...ctx.data.hacks.filter((h) => h.counter === it.id || (h.triggers || []).some((tr) => tr.effects.some((e) => (e.status === it.id || e.repeatPer === it.id)))).map((h) => `the Hack "${h.name}"`)]
+      : tab === 'statuses' ? [...ctx.data.statuses.filter((s) => s.protects === it.id || s.gives === it.id).map((s) => `the status "${s.name}"`), ...[...ctx.data.cards, ...ctx.data.enemies.flatMap((e) => e.moves)].filter((x) => x.effects.some((e) => (e.status === it.id || e.repeatPer === it.id || e.perStatus === it.id))).map((x) => `"${x.name}"`),
+          ...ctx.data.hacks.filter((h) => h.counter === it.id || (h.triggers || []).some((tr) => tr.effects.some((e) => (e.status === it.id || e.repeatPer === it.id || e.perStatus === it.id)))).map((h) => `the Hack "${h.name}"`)]
       : tab === 'hacks' ? ctx.data.characters.filter((c) => c.baseHack === it.id).map((c) => `${c.name} (as his base Hack)`) : [];
     if (users.length) { root.querySelector('#ws-form').insertAdjacentHTML('afterbegin', `<p class="warn">Cannot delete "${esc(it.name)}" yet: it is used by ${esc(users.slice(0, 3).join(', '))}. Remove it there first.</p>`); return; }
     if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'Click again to delete'; return; }

@@ -30,7 +30,7 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
   const custom = ['bone_shutter', 'bone_shutter', 'bone_shutter', 'bone_shutter', 'knuckle_bloom', 'knuckle_bloom', 'unhinge'];
   const s = C.createCombat(data, { characterId: 'ward', encounterId: 'ick_hound_pack', seed: 5, deck: custom });
   check('a test deck replaces the starting deck for that fight only',
-    [...s.draw, ...s.hand].map((c) => c.id).sort().join() === [...custom].sort().join() && data.characters[0].deck.length === 13);
+    [...s.draw, ...s.hand].map((c) => c.id).sort().join() === [...custom].sort().join() && data.characters[0].deck.length === 14);
   const withDecks = applyEdits(data, { decks: { blocky: { name: 'Blocky', character: 'ward', cards: custom }, bad: { name: 'Bad', character: 'ward', cards: ['nope'] }, empty: { name: 'Empty', character: 'ward', cards: [] } } });
   const dp = validate(withDecks);
   check('saved test decks load, and broken ones are reported', withDecks.decks.length === 3 && dp.length === 2 && dp.some((p) => p.includes('"Bad"')) && dp.some((p) => p.includes('"Empty"')));
@@ -214,6 +214,21 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
   check('the hit count shown on Clots includes the Hurt from its own Overspend', Number(said) === 2 && oe.hp === 99 - 8);
   check('a status that keeps a missing status is reported', validate({ ...data, statuses: data.statuses.map((x) => (x.id === 'haemophilia' ? { ...x, protects: 'nope' } : x)) }).length === 1);
   check('a status that gives a missing status is reported', validate({ ...data, statuses: data.statuses.map((x) => (x.id === 'haemophilia_patch' ? { ...x, gives: 'nope' } : x)) }).length === 1);
+}
+
+{
+  // Callus: 4 Guard, plus 2 for each Hurt, and it does not use Hurt up.
+  const s = fresh(); give(s, 'callus', 'callus', 'callus'); s.player.vit = 9;
+  check('Callus reads as Miguel worded it', C.describeCard(data, C.cardOf(s, s.hand[0])) === 'Gain [4] {Guard}. Gain [2] additional {Guard} for each {Hurt}.');
+  C.playCard(s, 0);
+  check('Callus with no Hurt gives 4 Guard', s.player.guard === 4);
+  s.player.guard = 0; s.player.statuses.hurt = 3;
+  check('in a fight Callus shows its exact total', C.describeCard(data, C.cardOf(s, s.hand[0]), s).includes('([10] now)'));
+  C.playCard(s, 0);
+  check('Callus with 3 Hurt gives 10 Guard and keeps the Hurt', s.player.guard === 10 && s.player.statuses.hurt === 3);
+  s.player.guard = 0; s.player.vit = 0;
+  const said = Number(/\(\[(\d+)\] now\)/.exec(C.describeCard(data, C.cardOf(s, s.hand[0]), s))[1]); C.playCard(s, 0);
+  check('paid by Overspend, the shown total counts the Hurt from the toll', said === 12 && s.player.guard === 12 && s.player.statuses.hurt === 4);
 }
 
 // ---- automated fights: a simple player that never overspends vs one that overspends freely ----
