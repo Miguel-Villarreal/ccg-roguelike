@@ -162,6 +162,8 @@ function resolveEffects(s, effects, source, chosen, cardTarget) {
     const targets = effectTargets(s, eff, source, chosen, cardTarget);
     const times = effectTimes(eff, source);
     for (let k = 0; k < times; k++) {
+      // Marks the start of each separate hit, so the screen can play repeated hits one at a time.
+      if (eff.do === 'damage' && targets.length) emit(s, { t: 'hit', by: who(s, source) });
       for (const tg of targets) {
         if (eff.do === 'damage') { const lost = dealDamage(s, source, tg, eff.amount); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
         else if (eff.do === 'guard') { tg.guard += eff.amount; emit(s, { t: 'guard', who: who(s, tg), amount: eff.amount }); }

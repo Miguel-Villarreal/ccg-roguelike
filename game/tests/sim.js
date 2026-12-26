@@ -160,6 +160,7 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
   C.playCard(s, 0, 0);
   check('Clots with 1 Hurt hits twice and removes all Hurt', e.hp === 87 && !s.player.statuses.hurt);
   give(s, 'clots'); s.player.statuses.hurt = 2; s.player.vit = 0; C.playCard(s, 0, 0);
+  check('each separate hit is marked for the screen (4 hits, 4 marks)', s.events.slice(s.events.map((ev) => ev.t).lastIndexOf('play')).filter((ev) => ev.t === 'hit' && ev.by === 'player').length === 4);
   check('Overspending on Clots counts its own Hurt (2 Hurt + 1 = 4 hits)', e.hp === 71 && !s.player.statuses.hurt);
 }
 

@@ -13,6 +13,7 @@ let data, shipped, canSave = true, s, sel = null, busy = false;
 let fightId = null;    // the fight being played; the Workshop's Playtest button sets it
 let deckId = null;     // the test deck being played (Workshop, Decks tab); null means the character's starting deck
 let shown = null;      // while an enemy acts: the player's health and Guard as currently displayed, stepped hit by hit
+let shownEn = null;    // while the player's repeated hits play out: each enemy's health and Guard as currently displayed
 let acting = -1;       // index of the enemy whose move is being played out
 let actingIntent = null; // that enemy's intent as it was shown, kept on screen until every hit has landed
 const params = new URLSearchParams(location.search);
@@ -160,7 +161,8 @@ function render() {
   ward.innerHTML = `${figure(p.art, p.height)}<div class="plate">${hpBar(p)}${guardBadge(p)}${statusBadges(p, true)}</div>`;
 
   const n = s.enemies.length;
-  $('#enemies').innerHTML = s.enemies.map((e, i) => {
+  $('#enemies').innerHTML = s.enemies.map((en, i) => {
+    const e = shownEn ? { ...en, ...shownEn[i] } : en;
     const iv = i === acting ? actingIntent : e.hp > 0 ? C.intentView(s, e) : null;
     const intent = iv ? `<div class="intent k-${iv.kind} ${iv.kind === 'attack' ? '' : 'buff'}"><img src="${ICON[iv.kind] || ICON.attack}" alt="${iv.kind}"><b>${iv.value}</b><span class="tip">${iv.text}</span></div>` : '';
     return `<div class="fighter enemy ${e.hp <= 0 ? 'dead' : ''}" data-i="${i}" style="left:${enemyX(i, n)}px">
@@ -181,7 +183,7 @@ function render() {
 
   costFor = sel; showCost(); // the hand was redrawn: keep the health preview only for a picked Mod
 
-  if (!shown && (s.phase === 'won' || s.phase === 'lost')) {
+  if (!shown && !shownEn && (s.phase === 'won' || s.phase === 'lost')) {
     $('#overtitle').textContent = s.phase === 'won' ? 'Fight won' : 'You died';
     $('#over').className = `over-screen show ${s.phase}`;
   }
@@ -211,11 +213,27 @@ function showEvents() {
 function after() { render(); showEvents(); }
 
 // ---------- actions ----------
-function play(i, target) {
+async function play(i, target) {
   if (busy) return;
+  const before = s.enemies.map((e) => ({ hp: e.hp, guard: e.guard }));
   const ok = C.playCard(s, i, target);
   sel = null; setAim(null);
-  if (ok) after(); else render();
+  if (!ok) { render(); return; }
+  // A Mod that hits more than once (several hits, or a repeat such as Clots) is played out hit by hit:
+  // the engine has already resolved it, and its events are replayed one hit at a time.
+  const events = s.events.splice(0), parts = [[]];
+  for (const ev of events) { if (ev.t === 'hit' && ev.by === 'player') parts.push([]); else parts[parts.length - 1].push(ev); }
+  if (parts.length <= 2) { s.events.push(...events); after(); return; }
+  busy = true; shownEn = before;
+  const ward = $('#ward');
+  s.events.push(...parts[0]); after(); // what happens before the first hit, such as an Overspend toll
+  for (const part of parts.slice(1)) {
+    ward.classList.add('lunge-r'); await sleep(150);
+    for (const ev of part) if (ev.t === 'damage' && ev.who !== 'player') { shownEn[ev.who].hp -= ev.amount; shownEn[ev.who].guard -= ev.blocked; }
+    s.events.push(...part); after();
+    ward.classList.remove('lunge-r'); await sleep(230);
+  }
+  shownEn = null; busy = false; render();
 }
 
 async function endTurn() {
