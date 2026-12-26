@@ -28,6 +28,7 @@ let saveTimers = new Map();
 let pending = 0, saveError = '';
 let playFight = '';
 let playDeck = '';       // test deck used by Playtest; '' means the starting deck
+let deckSel = '';        // Decks tab: the Mod whose − and + buttons are showing
 
 // ---------- small helpers ----------
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -158,6 +159,17 @@ function deckRows(list) {
   }).join('');
 }
 
+// Decks tab: the Mods as real cards. Click one to show its − and + buttons; a badge shows how many copies are in the deck.
+function deckCards(list) {
+  return ctx.data.cards.map((c) => {
+    const n = list.filter((id) => id === c.id).length, on = deckSel === c.id;
+    let card; try { card = ctx.cardPreview(c); } catch { card = `<div class="nocard">${esc(c.name)}</div>`; }
+    return `<div class="pick ${n ? 'in' : ''} ${on ? 'on' : ''}" data-act="pick" data-id="${c.id}">${card}
+      ${n ? `<span class="count">×${n}</span>` : ''}
+      ${on ? `<span class="step"><button data-act="deck-" data-id="${c.id}" title="Remove one copy" ${n ? '' : 'disabled'}>−</button><strong>${n}</strong><button data-act="deck+" data-id="${c.id}" title="Add one copy">+</button></span>` : ''}</div>`;
+  }).join('');
+}
+
 function formDecks() {
   const d = item(), problems = validate(ctx.data).length > 0;
   const counts = CARD_TYPES.map(([type, label]) => [label, d.cards.filter((id) => ctx.data.cards.find((c) => c.id === id)?.type === type).length]).filter(([, n]) => n);
@@ -171,7 +183,8 @@ function formDecks() {
     </div>
     <p class="note">A test deck is only for trying things out in a single fight. It does not change the character's starting deck.</p>
     <h4>Mods in this deck · ${d.cards.length}${counts.length ? ` (${counts.map(([l, n]) => `${n} ${l.toLowerCase()}`).join(', ')})` : ''}</h4>
-    <div class="rows">${deckRows(d.cards)}</div>
+    <p class="note">Click a Mod to show its − and + buttons, then choose how many copies go in the deck.</p>
+    <div class="picks">${deckCards(d.cards)}</div>
     <h4>Fight with this deck</h4><div class="rows">${fights}</div>`;
 }
 
@@ -252,6 +265,7 @@ function draw() {
   const problems = validate(ctx.data);
   if (!ctx.data.encounters.some((f) => f.id === playFight)) playFight = ctx.data.encounters[0]?.id || '';
   if (!ctx.data.decks.some((d) => d.id === playDeck)) playDeck = '';
+  const scroll = root.querySelector('.form')?.scrollTop || 0; // keep the place while clicking + and −
   root.innerHTML = `
     <header>
       <h2>Workshop</h2>
@@ -268,6 +282,7 @@ function draw() {
       ${tab === 'cards' && item() ? '<aside class="preview"><h4>Preview</h4><div id="ws-preview"></div></aside>' : ''}
     </main>
     <datalist id="ws-art">${artList().map((a) => `<option value="${esc(a)}">`).join('')}</datalist>`;
+  root.querySelector('.form').scrollTop = scroll;
   refreshPreview();
 }
 const problemsHTML = (p) => (p.length ? `<b>Fix these before playtesting:</b><ul>${p.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
@@ -359,7 +374,8 @@ function onField(el) {
 function onAction(el) {
   const act = el.dataset.act, it = item();
   if (act === 'tab') { tab = el.dataset.id; if (LIST_TABS.includes(tab) && !ctx.data[tab].some((x) => x.id === cur[tab])) cur[tab] = ctx.data[tab][0]?.id; }
-  else if (act === 'select') cur[tab] = el.dataset.id;
+  else if (act === 'select') { cur[tab] = el.dataset.id; deckSel = ''; }
+  else if (act === 'pick') deckSel = deckSel === el.dataset.id ? '' : el.dataset.id;
   else if (act === 'new' || act === 'dup') {
     const body = act === 'new' ? BLANK[tab]() : { ...clone(it), name: `${it.name} copy` };
     body.id = freshId(ctx.data[tab], body.name);

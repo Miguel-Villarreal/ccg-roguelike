@@ -92,3 +92,16 @@
 /* undo game styles that share class names */
 #workshop .tag{position:static;transform:none;background:none;border:0;padding:0;letter-spacing:0;text-transform:none;font:12px system-ui,sans-serif;opacity:1}
 #workshop #ws-status .st{border:0;background:none;padding:0;font:inherit;letter-spacing:0;text-transform:none;margin:0}
+
+/* Decks tab: Mods shown as real cards */
+#workshop .picks{display:flex;flex-wrap:wrap;gap:20px 18px;padding:6px 0 4px}
+#workshop .pick{position:relative;width:168px;padding-bottom:46px;cursor:pointer;opacity:.5;transition:opacity .12s}
+#workshop .pick.in,#workshop .pick.on,#workshop .pick:hover{opacity:1}
+#workshop .pick .card{margin:0;transform:none;font-family:var(--display);pointer-events:none}
+#workshop .pick.on .card{box-shadow:0 0 0 2px #9dff4a,0 0 26px rgba(157,255,74,.35)}
+#workshop .pick .card .tips{display:none}
+#workshop .pick .count{position:absolute;right:-8px;top:-8px;min-width:34px;height:34px;padding:0 8px;display:grid;place-items:center;border-radius:17px;background:#9dff4a;color:#07100a;font:700 16px system-ui,sans-serif;box-shadow:0 2px 8px #000}
+#workshop .pick .step{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:10px}
+#workshop .pick .step button{width:40px;height:36px;padding:0;font-size:20px;line-height:1}
+#workshop .pick .step strong{width:30px;text-align:center;font-size:18px}
+#workshop .pick .nocard{width:168px;height:250px;display:grid;place-items:center;border:1px dashed #5a2936;border-radius:8px;color:#ffc2cf;text-align:center;padding:10px}
