@@ -93,17 +93,18 @@ An editor page inside the game, with no code needed:
 
 ### 3.1 The Workshop, version 1 — Built (2026-12-17)
 Open it from the game with the **Workshop** button in the top bar (or the W key, or `?workshop` in the address).
-- Tabs: Mods, Enemies, Fights, Statuses, Character, Keywords, Rules. Each list item has a form; an amber dot marks items changed from the original.
+- Tabs: Mods, Enemies, Fights, Statuses, Character, Decks, Keywords, Rules. Each list item has a form; an amber dot marks items changed from the original.
 - Mods: name, type, Vit cost, aim, picture, available toggle, a list of effects from dropdowns (deal damage, gain Guard, apply a status, gain Vit, lose health, draw), optional custom text, and a live card preview.
 - Enemies: health, size, picture, moves (each a list of effects plus the intent icon shown: attack, guard, buff or debuff; `ICON` in `main.js` and `INTENTS` in `editor.js` list them, more to be added as needed), and how the next move is picked (fixed order or weighted chances with a repeat limit).
 - Fights: one to three enemies and a background. Character: health, size, picture, starting deck counts. Rules: Vit per turn, hand size, carry-over, Guard expiry, Overspend on/off, toll and lethality.
+- **Decks (test decks, added 2026-12-26):** build any number of named decks from a character's Mods with − and + buttons (a new deck starts as a copy of the starting deck; buttons copy the starting deck again or empty it; the heading counts Mods by type). Each deck lists every saved fight with a **Fight** button that starts that fight with that deck. The header also has a deck picker beside the fight picker, used by Playtest ("Starting deck" is the default). A test deck never changes the character's starting deck. During such a fight the top bar shows "Test deck: name", and Fight again keeps the deck. Mods are not yet tied to a character, so every Mod is offered; when a second character arrives, Mods need an owner field and this list must filter by it.
 - New, Duplicate, Delete (blocked while something still uses the item) and Restore original.
 - **Playtest** closes the Workshop and starts the chosen fight with the edited content. A red bar lists problems in plain language and blocks Playtest until they are fixed (`validate()` in `content.js`).
 - Not in version 1: passive items (they do not exist in the engine yet), conditions on effects, uploading new pictures (the picture field offers the images already in `game/art/`; new art is added by a thread).
 
 ### 3.2 Where Workshop edits live, and how they reach the repo
 - The shipped files in `game/data/` are never changed by the Workshop. Edits are saved separately as an overlay and laid over the shipped content at start-up (`applyEdits()` in `content.js`).
-- On the shared page, edits are saved in the page's own database: collections `cards`, `enemies`, `encounters`, `statuses`, `characters` (one document per edited item, id = item id, body = the whole item, or `{ "_deleted": true }` for a removed shipped item) and `config` (documents `rules` and `keywords`, the latter as `{ words: {...} }`). They persist across reloads and devices. The Workshop shows "All changes saved".
+- On the shared page, edits are saved in the page's own database: collections `cards`, `enemies`, `encounters`, `statuses`, `characters`, `decks` (one document per edited item, id = item id, body = the whole item, or `{ "_deleted": true }` for a removed shipped item) and `config` (documents `rules` and `keywords`, the latter as `{ words: {...} }`). They persist across reloads and devices. The Workshop shows "All changes saved".
 - Anywhere else (a local server), edits are saved in that browser only (localStorage key `ccg-workshop-edits`). The Workshop shows "Saved in this browser only".
 - **Making edits permanent (a thread does this when Miguel asks, for example "save my Workshop edits to the repo"):**
   1. Read every collection above from the shared page's database (`db_list` with the page's slug from project memory) and write them into one JSON file shaped `{ cards: {id: body}, ..., config: { rules, keywords } }`.
@@ -139,11 +140,11 @@ game/                the actual game
 ### 4.2 How to run it
 - **Easiest:** the private page shared with Miguel (link in project memory and the thread). A thread republishes it after changes.
 - **Locally:** the game loads its data files, so it must be served, not opened by double-click. In a terminal inside `game/`: `python -m http.server 8000`, then open `http://localhost:8000`. The VS Code "Live Server" extension also works.
-- Add `?seed=123` to the address to replay the exact same fight, and `?encounter=ick_hound_pack` to pick an encounter by id.
+- Add `?seed=123` to the address to replay the exact same fight, `?encounter=ick_hound_pack` to pick an encounter by id, and `?deck=<id>` to fight with a saved test deck.
 - **Checks:** `node tests/sim.js` inside `game/` (Node 18 or newer, nothing to install). It runs the rule tests and 200 automated fights per encounter, with and without overspending, and prints win rates. Run it after every engine or data change.
 
 ### 4.3 Conventions
-- **Content is data.** Every Mod, enemy, encounter, status, keyword, character and rule value lives in `game/data/*.json`. The engine has no card-specific or enemy-specific code. The tweaking toolset will be an editor for these files.
+- **Content is data.** Every Mod, enemy, encounter, status, keyword, character, test deck and rule value lives in `game/data/*.json`. Test decks (`decks.json`, shipped empty) are `{ id, name, character, cards: [Mod ids] }`; `createCombat` takes an optional `deck` list that replaces the starting deck for that fight. The engine has no card-specific or enemy-specific code. The tweaking toolset will be an editor for these files.
 - **Effects are building blocks.** A Mod or enemy move is a list of effects: `{ "do": "damage" | "guard" | "status" | "vit" | "lose_health" | "draw", "amount": n, "times"?: n, "status"?: id, "target"?: "chosen" | "self" | "all_enemies" | "player" }`. A new mechanic means adding one new `do` block (or status `kind`) in `combat.js`, a test for it in `sim.js`, and a line here.
 - **Status kinds** (in `statuses.json`): `attack_add`, `attack_dealt_mult`, `attack_taken_mult`, `turn_start_damage`; `decay` is `per_turn` or `none`. Current statuses: Brawn, Exposed, Feeble, Bleed (only Exposed is used by a Mod so far).
 - **Enemy patterns:** `sequence` (fixed order, loops) or `weighted` (seeded random pick with `maxRepeat`). The next move is always chosen ahead of time and shown.
@@ -164,6 +165,7 @@ Next, in order:
 Still open: card upgrades, card removal, names for passive items and for Overspend, game title.
 
 ## 6. Changelog
+- **2026-12-26** — Workshop: new Decks tab for building test decks and fighting any saved fight with them (section 3.1). New data file `decks.json`, engine option `deck`, validation and rule checks for decks.
 - **2026-12-26** — Damage preview: a Mod held over an enemy shows the damage that enemy will really take (Exposed and the like), green when raised and red when lowered.
 - **2026-12-17** — Enemy names appear under the health bar while the pointer, or a dragged Mod, is over that enemy (all enemies for hit-everyone Mods). The label sits in the gap above the hand and is drawn above the cards.
 - **2026-12-17** — Two more painted intent icons: buff (green arrowhead, an enemy strengthening itself or an ally) and debuff (violet skull, an enemy weakening the Ward). Selectable per move in the Workshop. Sump Hound gained Snarl (2 Feeble) and the Enforcer gained Rile (2 Brawn) to show them. Saving Workshop edits to the shared page's database confirmed working.
