@@ -24,7 +24,8 @@ const byId = (list, id) => {
 };
 
 // ---------- setup ----------
-export function createCombat(data, { characterId, encounterId, seed = 1 }) {
+// deck (optional): a list of Mod ids to fight with instead of the character's starting deck (test decks from the Workshop).
+export function createCombat(data, { characterId, encounterId, seed = 1, deck = null }) {
   const ch = byId(data.characters, characterId);
   const enc = byId(data.encounters, encounterId);
   let uid = 0;
@@ -45,7 +46,7 @@ export function createCombat(data, { characterId, encounterId, seed = 1 }) {
     enemyQueue: [],
     events: [],
   };
-  s.draw = shuffle(s, ch.deck.map((id) => ({ uid: uid++, id })));
+  s.draw = shuffle(s, (deck || ch.deck).map((id) => ({ uid: uid++, id })));
   for (const e of s.enemies) chooseIntent(s, e);
   startPlayerTurn(s);
   return s;

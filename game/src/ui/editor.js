@@ -16,8 +16,8 @@ const STATUS_KINDS = [['attack_add', 'Adds damage to its attacks (per stack)'], 
 const DECAYS = [['per_turn', 'Drops by 1 each turn'], ['none', 'Never wears off']];
 const PATTERNS = [['sequence', 'Fixed order, repeating'], ['weighted', 'Random, by chance']];
 
-const TABS = [['cards', 'Mods'], ['enemies', 'Enemies'], ['encounters', 'Fights'], ['statuses', 'Statuses'], ['characters', 'Character'], ['keywords', 'Keywords'], ['rules', 'Rules']];
-const LIST_TABS = ['cards', 'enemies', 'encounters', 'statuses', 'characters'];
+const TABS = [['cards', 'Mods'], ['enemies', 'Enemies'], ['encounters', 'Fights'], ['statuses', 'Statuses'], ['characters', 'Character'], ['decks', 'Decks'], ['keywords', 'Keywords'], ['rules', 'Rules']];
+const LIST_TABS = ['cards', 'enemies', 'encounters', 'statuses', 'characters', 'decks'];
 
 let ctx = null;          // { data, shipped, canSave, cardPreview(card), close(encounterId|null) }
 let root = null;
@@ -27,6 +27,7 @@ let kwRows = [];         // keywords edited as rows
 let saveTimers = new Map();
 let pending = 0, saveError = '';
 let playFight = '';
+let playDeck = '';       // test deck used by Playtest; '' means the starting deck
 
 // ---------- small helpers ----------
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -147,13 +148,36 @@ function formStatuses() {
     <p class="note">Strength is the amount per stack for the "adds" and "loses health" kinds, and the multiplier for the "multiplies" kinds (1.5 means 50% more, 0.75 means 25% less).</p>`;
 }
 
-function formCharacters() {
-  const ch = item();
-  const rows = ctx.data.cards.map((c) => {
-    const n = ch.deck.filter((id) => id === c.id).length;
-    return `<div class="row deck ${n ? '' : 'zero'}"><b>${esc(c.name)}</b><span class="tag">${c.cost} Vit · ${esc(c.type)}</span>
+// One row per Mod with − and + buttons; used for the starting deck and for test decks.
+const deckList = (it) => (tab === 'decks' ? it.cards : it.deck);
+function deckRows(list) {
+  return ctx.data.cards.map((c) => {
+    const n = list.filter((id) => id === c.id).length;
+    return `<div class="row deck ${n ? '' : 'zero'}"><b>${esc(c.name)}</b><span class="tag">${c.cost} Vit · ${esc(c.type)}${c.target === 'all_enemies' ? ' · every enemy' : ''}</span>
       <span class="rowbtns"><button data-act="deck-" data-id="${c.id}" ${n ? '' : 'disabled'}>−</button><strong>${n}</strong><button data-act="deck+" data-id="${c.id}">+</button></span></div>`;
   }).join('');
+}
+
+function formDecks() {
+  const d = item(), problems = validate(ctx.data).length > 0;
+  const counts = CARD_TYPES.map(([type, label]) => [label, d.cards.filter((id) => ctx.data.cards.find((c) => c.id === id)?.type === type).length]).filter(([, n]) => n);
+  const fights = ctx.data.encounters.map((f) => `<div class="row deck"><b>${esc(f.name)}</b><span class="tag">${esc(f.enemies.map((id) => ctx.data.enemies.find((e) => e.id === id)?.name || '?').join(', '))}</span>
+      <span class="rowbtns"><button class="primary" data-act="fightdeck" data-id="${f.id}" ${problems ? 'disabled' : ''}>Fight</button></span></div>`).join('');
+  return `<div class="grid">
+      ${field('Deck name', 'name', 'text', { width: 'wide' })}
+      ${field('Character', 'character', 'select', { options: ctx.data.characters.map((c) => [c.id, c.name]) })}
+      <button data-act="deckstart" title="Replace this deck with the character's starting deck">Copy the starting deck</button>
+      <button data-act="deckclear" ${d.cards.length ? '' : 'disabled'}>Empty the deck</button>
+    </div>
+    <p class="note">A test deck is only for trying things out in a single fight. It does not change the character's starting deck.</p>
+    <h4>Mods in this deck · ${d.cards.length}${counts.length ? ` (${counts.map(([l, n]) => `${n} ${l.toLowerCase()}`).join(', ')})` : ''}</h4>
+    <div class="rows">${deckRows(d.cards)}</div>
+    <h4>Fight with this deck</h4><div class="rows">${fights}</div>`;
+}
+
+function formCharacters() {
+  const ch = item();
+  const rows = deckRows(ch.deck);
   return `<div class="grid">
       ${field('Name', 'name', 'text', { width: 'wide' })}
       ${field('Starting health', 'health', 'int', { width: 'narrow', min: 1 })}
@@ -186,23 +210,24 @@ function formRules() {
     </div>`;
 }
 
-const FORMS = { cards: formCards, enemies: formEnemies, encounters: formEncounters, statuses: formStatuses, characters: formCharacters, keywords: formKeywords, rules: formRules };
+const FORMS = { cards: formCards, enemies: formEnemies, encounters: formEncounters, statuses: formStatuses, characters: formCharacters, decks: formDecks, keywords: formKeywords, rules: formRules };
 const BLANK = {
   cards: () => ({ name: 'New Mod', type: 'attack', cost: 1, target: 'enemy', art: ctx.data.cards[0]?.art || '', enabled: true, effects: [{ do: 'damage', amount: 5 }] }),
   enemies: () => ({ name: 'New enemy', art: ctx.data.enemies[0]?.art || '', height: 200, health: 20, moves: [{ id: 'hit', name: 'Hit', intent: 'attack', effects: [{ do: 'damage', amount: 5 }] }], pattern: { type: 'sequence', order: ['hit'] } }),
   encounters: () => ({ name: 'New fight', background: ctx.data.encounters[0]?.background || '', enemies: [ctx.data.enemies[0]?.id].filter(Boolean) }),
   statuses: () => ({ name: 'New status', kind: 'attack_add', value: 1, decay: 'none', good: true, description: '' }),
+  decks: () => ({ name: 'New deck', character: ctx.data.characters[0].id, cards: [...ctx.data.characters[0].deck] }), // starts as a copy of the starting deck
 };
 
 // ---------- drawing ----------
 function listHTML() {
   if (!LIST_TABS.includes(tab)) return '';
   const rows = ctx.data[tab].map((it) => {
-    const tag = tab === 'cards' ? `${it.cost} · ${it.type}` : tab === 'enemies' ? `${it.health} hp` : tab === 'encounters' ? `${it.enemies.length} enemies` : '';
+    const tag = tab === 'cards' ? `${it.cost} · ${it.type}` : tab === 'enemies' ? `${it.health} hp` : tab === 'encounters' ? `${it.enemies.length} enemies` : tab === 'decks' ? `${it.cards.length} Mods` : '';
     return `<button class="li ${it.id === cur[tab] ? 'on' : ''} ${it.enabled === false ? 'off' : ''}" data-act="select" data-id="${it.id}">
       <b>${esc(it.name)}</b><span class="tag">${esc(tag)}</span>${isEdited(tab, it) ? '<i class="dot" title="Changed from the original"></i>' : ''}</button>`;
   }).join('');
-  return `<aside class="list">${BLANK[tab] ? '<button class="add" data-act="new">+ New</button>' : ''}${rows}</aside>`;
+  return `<aside class="list">${BLANK[tab] ? '<button class="add" data-act="new">+ New</button>' : ''}${rows}${tab === 'decks' && !rows ? '<p class="note">No test decks yet. Press New to build one.</p>' : ''}</aside>`;
 }
 
 function headerHTML() {
@@ -226,11 +251,13 @@ function statusText() {
 function draw() {
   const problems = validate(ctx.data);
   if (!ctx.data.encounters.some((f) => f.id === playFight)) playFight = ctx.data.encounters[0]?.id || '';
+  if (!ctx.data.decks.some((d) => d.id === playDeck)) playDeck = '';
   root.innerHTML = `
     <header>
       <h2>Workshop</h2>
       <nav>${TABS.map(([id, label]) => `<button class="${id === tab ? 'on' : ''}" data-act="tab" data-id="${id}">${label}</button>`).join('')}</nav>
       <span class="sp"></span><span id="ws-status">${statusText()}</span>
+      <select id="ws-deck" title="Deck to playtest with"><option value="">Starting deck</option>${ctx.data.decks.map((d) => `<option value="${d.id}" ${d.id === playDeck ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
       <select id="ws-fight" title="Fight to playtest">${ctx.data.encounters.map((f) => `<option value="${f.id}" ${f.id === playFight ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>
       <button class="primary" data-act="playtest" ${problems.length ? 'disabled' : ''}>Playtest</button>
       <button data-act="close" title="Back to the game">Close</button>
@@ -254,7 +281,7 @@ function refreshAround() {
   const problems = validate(ctx.data);
   const pb = root.querySelector('#ws-problems');
   pb.className = `problems ${problems.length ? 'show' : ''}`; pb.innerHTML = problemsHTML(problems);
-  root.querySelector('[data-act="playtest"]').disabled = problems.length > 0;
+  root.querySelectorAll('[data-act="playtest"],[data-act="fightdeck"]').forEach((b) => { b.disabled = problems.length > 0; });
   root.querySelector('#ws-status').innerHTML = statusText();
   const it = item();
   if (it && LIST_TABS.includes(tab)) {
@@ -303,6 +330,7 @@ function normaliseEffect(eff) {
 }
 function onField(el) {
   if (el.id === 'ws-fight') { playFight = el.value; return; }
+  if (el.id === 'ws-deck') { playDeck = el.value; return; }
   if (el.dataset.kw !== undefined) {
     kwRows[+el.dataset.kw][el.dataset.k] = el.value;
     ctx.data.keywords = Object.fromEntries(kwRows.filter((r) => r.w.trim()).map((r) => [r.w.trim(), r.t]));
@@ -337,7 +365,7 @@ function onAction(el) {
     body.id = freshId(ctx.data[tab], body.name);
     ctx.data[tab].push(body); cur[tab] = body.id; scheduleSave();
   } else if (act === 'del') {
-    const users = tab === 'cards' ? ctx.data.characters.filter((c) => c.deck.includes(it.id)).map((c) => `${c.name}'s starting deck`)
+    const users = tab === 'cards' ? [...ctx.data.characters.filter((c) => c.deck.includes(it.id)).map((c) => `${c.name}'s starting deck`), ...ctx.data.decks.filter((d) => d.cards.includes(it.id)).map((d) => `the test deck "${d.name}"`)]
       : tab === 'enemies' ? ctx.data.encounters.filter((f) => f.enemies.includes(it.id)).map((f) => `the fight "${f.name}"`)
       : tab === 'statuses' ? [...ctx.data.cards, ...ctx.data.enemies.flatMap((e) => e.moves)].filter((x) => x.effects.some((e) => e.status === it.id)).map((x) => `"${x.name}"`) : [];
     if (users.length) { root.querySelector('#ws-form').insertAdjacentHTML('afterbegin', `<p class="warn">Cannot delete "${esc(it.name)}" yet: it is used by ${esc(users.slice(0, 3).join(', '))}. Remove it there first.</p>`); return; }
@@ -360,11 +388,14 @@ function onAction(el) {
     const [gone] = it.moves.splice(+el.dataset.idx, 1);
     if (it.pattern.type === 'weighted') delete it.pattern.weights[gone.id]; else it.pattern.order = it.pattern.order.filter((id) => id !== gone.id);
     scheduleSave();
-  } else if (act === 'deck+') { it.deck.push(el.dataset.id); scheduleSave(); }
-  else if (act === 'deck-') { it.deck.splice(it.deck.lastIndexOf(el.dataset.id), 1); scheduleSave(); }
+  } else if (act === 'deck+') { deckList(it).push(el.dataset.id); scheduleSave(); }
+  else if (act === 'deck-') { const l = deckList(it); l.splice(l.lastIndexOf(el.dataset.id), 1); scheduleSave(); }
+  else if (act === 'deckstart') { it.cards = [...(ctx.data.characters.find((c) => c.id === it.character) || ctx.data.characters[0]).deck]; scheduleSave(); }
+  else if (act === 'deckclear') { it.cards = []; scheduleSave(); }
+  else if (act === 'fightdeck') { flushSaves(); playDeck = it.id; playFight = el.dataset.id; root.classList.remove('show'); ctx.close(playFight, playDeck); return; }
   else if (act === 'kwadd') kwRows.push({ w: '', t: '' });
   else if (act === 'kwrm') { kwRows.splice(+el.dataset.idx, 1); ctx.data.keywords = Object.fromEntries(kwRows.filter((r) => r.w.trim()).map((r) => [r.w.trim(), r.t])); scheduleSave('keywords', ''); }
-  else if (act === 'playtest' || act === 'close') { flushSaves(); const fight = act === 'playtest' ? playFight : null; root.classList.remove('show'); ctx.close(fight); return; }
+  else if (act === 'playtest' || act === 'close') { flushSaves(); const fight = act === 'playtest' ? playFight : null; root.classList.remove('show'); ctx.close(fight, playDeck); return; }
   draw();
 }
 

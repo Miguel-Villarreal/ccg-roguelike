@@ -31,6 +31,8 @@
   .top b{font-weight:600}
   .top .zone{color:var(--haze)}
   .top .sp{flex:1}
+  .top .deckname{color:var(--dim);font-size:.8em}
+  .top .deckname:empty{display:none}
   .chip{display:flex;align-items:center;gap:7px}
   .chip img{width:34px;height:34px;object-fit:contain;filter:brightness(1.25)}
   .dot{width:10px;height:10px;border-radius:50%}

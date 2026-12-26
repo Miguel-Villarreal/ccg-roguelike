@@ -11,6 +11,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let data, shipped, canSave = true, s, sel = null, busy = false;
 let fightId = null;    // the fight being played; the Workshop's Playtest button sets it
+let deckId = null;     // the test deck being played (Workshop, Decks tab); null means the character's starting deck
 let shown = null;      // while an enemy acts: the player's health and Guard as currently displayed, stepped hit by hit
 let acting = -1;       // index of the enemy whose move is being played out
 let actingIntent = null; // that enemy's intent as it was shown, kept on screen until every hit has landed
@@ -25,6 +26,7 @@ async function boot() {
   canSave = ok;
   try { data = applyEdits(shipped, edits); } catch { data = applyEdits(shipped, {}); canSave = false; }
   fightId = params.get('encounter');
+  deckId = params.get('deck');
   if (!newFight()) { data = applyEdits(shipped, {}); newFight(); } // edits that cannot run: fall back to the originals
   if (params.has('workshop')) openWorkshop();
 }
@@ -33,7 +35,10 @@ function newFight() {
   const seed = Number(params.get('seed')) || Math.floor(Math.random() * 1e9);
   if (!data.encounters.some((f) => f.id === fightId)) fightId = data.encounters[0].id;
   try {
-    s = C.createCombat(data, { characterId: data.characters[0].id, encounterId: fightId, seed });
+    const deck = data.decks.find((d) => d.id === deckId);
+    if (!deck) deckId = null;
+    s = C.createCombat(data, { characterId: deck ? deck.character : data.characters[0].id, encounterId: fightId, seed, deck: deck ? deck.cards : null });
+    $('#deckname').textContent = deck ? `Test deck: ${deck.name}` : ''; // typed in the Workshop, so never as markup
   } catch (err) { console.error(err); return false; }
   s.events.length = 0;
   sel = null; busy = false;
@@ -49,7 +54,7 @@ function openWorkshop() {
   editor.open({
     data, shipped, canSave,
     cardPreview: (card) => cardHTML(card, { cls: 'inview', plain: true }), // base numbers, not the current fight's
-    close: (fight) => { if (fight) fightId = fight; newFight(); }, // content may have changed, so always start a fresh fight
+    close: (fight, deck) => { if (fight) { fightId = fight; deckId = deck || null; } newFight(); }, // content may have changed, so always start a fresh fight
   });
 }
 

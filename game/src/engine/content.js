@@ -1,8 +1,8 @@
 // Content helpers shared by the game, the Workshop editor, the tests and the repo sync tool.
 // Pure functions: no DOM, no files.
 
-export const FILES = ['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters', 'characters'];
-export const LISTS = ['cards', 'enemies', 'encounters', 'statuses', 'characters']; // files that are lists of items with ids
+export const FILES = ['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters', 'characters', 'decks'];
+export const LISTS = ['cards', 'enemies', 'encounters', 'statuses', 'characters', 'decks']; // files that are lists of items with ids
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
@@ -67,6 +67,11 @@ export function validate(data) {
     if (!num(ch.health) || ch.health < 1) problems.push(`${ch.name}: health must be at least 1.`);
     if (!ch.deck || ch.deck.length === 0) problems.push(`${ch.name}: the starting deck is empty.`);
     else if (ch.deck.some((id) => !has(data.cards, id))) problems.push(`${ch.name}: the starting deck includes a Mod that no longer exists.`);
+  }
+  for (const d of data.decks || []) {
+    if (!has(data.characters, d.character)) problems.push(`Deck "${d.name}": pick a character that exists.`);
+    if (!d.cards || d.cards.length === 0) problems.push(`Deck "${d.name}" is empty.`);
+    else if (d.cards.some((id) => !has(data.cards, id))) problems.push(`Deck "${d.name}" includes a Mod that no longer exists.`);
   }
   const r = data.rules;
   if (!num(r.vitPerTurn) || r.vitPerTurn < 0) problems.push('Rules: Vit per turn must be 0 or more.');

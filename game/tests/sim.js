@@ -8,7 +8,7 @@ import { applyEdits, validate } from '../src/engine/content.js';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
 const load = (n) => JSON.parse(readFileSync(join(dir, n + '.json'), 'utf8'));
-const data = Object.fromEntries(['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters', 'characters'].map((n) => [n, load(n)]));
+const data = Object.fromEntries(['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters', 'characters', 'decks'].map((n) => [n, load(n)]));
 
 let failed = 0;
 const check = (name, ok, extra = '') => { if (!ok) { failed++; console.log(`FAIL  ${name} ${extra}`); } else console.log(`ok    ${name}`); };
@@ -27,6 +27,13 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
     edited.cards.find((c) => c.id === 'knuckle_bloom').effects[0].amount === 99 && !edited.cards.some((c) => c.id === 'unhinge')
     && edited.cards.some((c) => c.id === 'brand_new') && edited.rules.vitPerTurn === 5 && data.cards[0].effects[0].amount === 6 && data.rules.vitPerTurn === 3);
   check('a deck naming a removed Mod is reported as a problem', validate(edited).some((p) => p.includes('starting deck')));
+  const custom = ['bone_shutter', 'bone_shutter', 'bone_shutter', 'bone_shutter', 'knuckle_bloom', 'knuckle_bloom', 'unhinge'];
+  const s = C.createCombat(data, { characterId: 'ward', encounterId: 'ick_hound_pack', seed: 5, deck: custom });
+  check('a test deck replaces the starting deck for that fight only',
+    [...s.draw, ...s.hand].map((c) => c.id).sort().join() === [...custom].sort().join() && data.characters[0].deck.length === 11);
+  const withDecks = applyEdits(data, { decks: { blocky: { name: 'Blocky', character: 'ward', cards: custom }, bad: { name: 'Bad', character: 'ward', cards: ['nope'] }, empty: { name: 'Empty', character: 'ward', cards: [] } } });
+  const dp = validate(withDecks);
+  check('saved test decks load, and broken ones are reported', withDecks.decks.length === 3 && dp.length === 2 && dp.some((p) => p.includes('"Bad"')) && dp.some((p) => p.includes('"Empty"')));
 }
 {
   // The number a Mod shows while held over an enemy must be the damage that enemy then takes.

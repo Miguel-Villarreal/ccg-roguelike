@@ -24,7 +24,7 @@
 #workshop #ws-status{font-size:13px;color:#8fa19d}
 #workshop #ws-status .ok{color:#7fd6a0}
 #workshop #ws-status .bad{color:#ff7d9c}
-#workshop #ws-fight{max-width:200px}
+#workshop #ws-fight,#workshop #ws-deck{max-width:200px}
 
 #workshop .problems{display:none;padding:10px 18px;background:#2a1219;border-bottom:1px solid #5a2936;color:#ffc2cf;flex:none}
 #workshop .problems.show{display:block}
@@ -54,7 +54,7 @@
 #workshop .f.full{width:100%;max-width:640px}
 #workshop .f > span{font-size:12px;color:#9fb1ad}
 #workshop .f em{font-size:12px;color:#7f928f;font-style:normal}
-#workshop .f input[type=text],#workshop .f input[type=number],#workshop .f select,#workshop .f textarea,#workshop #ws-fight{
+#workshop .f input[type=text],#workshop .f input[type=number],#workshop .f select,#workshop .f textarea,#workshop #ws-fight,#workshop #ws-deck{
   background:#0f1619;border:1px solid #2b3b41;border-radius:6px;padding:7px 9px;width:100%;color:#fff;outline:none}
 #workshop .f textarea{resize:vertical;min-height:52px}
 #workshop .f input:focus,#workshop .f select:focus,#workshop .f textarea:focus{border-color:#3df2d0}
