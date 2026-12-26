@@ -156,6 +156,8 @@ function render() {
   pile($('#discardpile'), s.discard.length, true);
   $('#end').disabled = busy || s.phase !== 'player';
 
+  costFor = sel; showCost(); // the hand was redrawn: keep the health preview only for a picked Mod
+
   if (!shown && (s.phase === 'won' || s.phase === 'lost')) {
     $('#overtitle').textContent = s.phase === 'won' ? 'Fight won' : 'You died';
     $('#over').className = `over-screen show ${s.phase}`;
@@ -242,6 +244,19 @@ function previewTarget(c, x, y) {
   return null;
 }
 
+// ---------- health preview: the Ward's health bar shows what the Mod in hand would cost (Overspend toll and the like) ----------
+let costFor = null; // hand index of the Mod being considered: dragged, picked, or under the pointer
+function showCost() {
+  document.querySelectorAll('#ward .loss, #ward .hpcost').forEach((e) => e.remove());
+  if (costFor === null || !s.hand[costFor] || s.phase !== 'player' || busy) return;
+  const n = C.healthCost(s, C.cardOf(s, s.hand[costFor])), p = s.player;
+  if (n <= 0) return;
+  const bar = document.querySelector('#ward .hp');
+  bar.insertAdjacentHTML('beforeend', `<u class="loss" style="left:${(100 * (p.hp - n)) / p.maxHp}%;width:${(100 * n) / p.maxHp}%"></u>`);
+  bar.insertAdjacentHTML('beforebegin', `<div class="hpcost ${n >= p.hp ? 'fatal' : ''}" title="Playing this Mod will cost you ${n} health"><img src="art/icon-health.webp" alt="health">−${n}</div>`);
+}
+function setCost(i) { if (i !== costFor) { costFor = i; showCost(); } }
+
 // ---------- input: click a Mod then a target, or drag a Mod onto a target ----------
 const aimOf = (c) => (!c ? '' : c.target === 'enemy' ? 'enemy' : c.target === 'all_enemies' ? 'all' : 'self');
 function setAim(c) { stage.dataset.aim = aimOf(c); stage.classList.remove('hot'); if (!c) preview(null, 0, null); }
@@ -260,6 +275,8 @@ document.addEventListener('pointerdown', (ev) => {
 });
 document.addEventListener('pointermove', (ev) => {
   if (!drag) { // a Mod picked by click: preview against whichever enemy the pointer is over
+    const over = ev.target.closest && ev.target.closest('#hand .card');
+    setCost(sel !== null ? sel : over && !viewerOpen() && !editor.isOpen() ? +over.dataset.i : null);
     if (sel !== null && !busy && s.phase === 'player' && s.hand[sel]) {
       preview(document.querySelector(`#hand .card[data-i="${sel}"]`), sel, previewTarget(C.cardOf(s, s.hand[sel]), ev.clientX, ev.clientY));
     }
@@ -270,7 +287,7 @@ document.addEventListener('pointermove', (ev) => {
   const c = C.cardOf(s, s.hand[drag.i]);
   if (!drag.moved) {
     if (!C.canPlay(s, drag.i)) { drag = null; return; }
-    drag.moved = true; sel = null; drag.el.classList.remove('sel'); drag.el.classList.add('drag'); setAim(c);
+    drag.moved = true; sel = null; drag.el.classList.remove('sel'); drag.el.classList.add('drag'); setAim(c); setCost(drag.i);
   }
   drag.el.style.transform = `translate(${dx}px,${dy - 30}px) scale(.82)`;
   const h = hitTest(c, ev.clientX, ev.clientY);

@@ -46,6 +46,16 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
     && C.describeCard(data, C.cardOf(s, s.hand[0]), s).includes('[6]'));
 }
 {
+  // The health cost previewed for a Mod must be the health the Ward then loses by playing it.
+  let ok = true;
+  for (const [card, vit] of [['marrow_spike', 0], ['unhinge', 1], ['gland_surge', 3], ['knuckle_bloom', 3], ['gland_surge', 0]]) {
+    const s = fresh(); give(s, card); s.player.vit = vit;
+    const n = C.healthCost(s, C.cardOf(s, s.hand[0])), hp = s.player.hp; C.playCard(s, 0, 0);
+    if (hp - s.player.hp !== n) { ok = false; console.log(`      ${card} at ${vit} Vit: shown ${n}, lost ${hp - s.player.hp}`); }
+  }
+  check('health cost previewed for a Mod equals the health lost by playing it', ok);
+}
+{
   const s = fresh();
   check('starts with full Vit and a full hand', s.player.vit === data.rules.vitPerTurn && s.hand.length === data.rules.handSize);
   check('every enemy shows an intent from turn one', s.enemies.every((e) => C.intentView(s, e).value !== ''));
