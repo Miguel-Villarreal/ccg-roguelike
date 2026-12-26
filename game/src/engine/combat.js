@@ -45,6 +45,9 @@ export function createCombat(data, { characterId, encounterId, seed = 1, deck = 
     discard: [],
     enemyQueue: [],
     events: [],
+    // Hacks the player holds in this fight. For now that is the character's base Hack; Hacks gained during a run join it later.
+    hacks: (ch.baseHack ? [ch.baseHack] : []).map((id) => byId(data.hacks || [], id).id),
+    triggerDepth: 0,
   };
   s.draw = shuffle(s, (deck || ch.deck).map((id) => ({ uid: uid++, id })));
   for (const e of s.enemies) chooseIntent(s, e);
@@ -74,8 +77,9 @@ export function attackDamage(s, source, target, base) {
   return Math.max(0, Math.floor((base + add) * mult));
 }
 
+// Returns the health actually lost.
 function dealDamage(s, source, target, base) {
-  if (!alive(target)) return;
+  if (!alive(target)) return 0;
   const amount = attackDamage(s, source, target, base);
   const blocked = Math.min(target.guard, amount);
   target.guard -= blocked;
@@ -83,14 +87,44 @@ function dealDamage(s, source, target, base) {
   target.hp = Math.max(0, target.hp - lost);
   emit(s, { t: 'damage', who: who(s, target), amount: lost, blocked });
   if (target.hp === 0) emit(s, { t: 'died', who: who(s, target) });
+  return lost;
 }
 
+// Returns the health actually lost.
 function loseHealth(s, unit, amount, reason) {
-  if (!alive(unit) || amount <= 0) return;
-  unit.hp = Math.max(0, unit.hp - amount);
+  if (!alive(unit) || amount <= 0) return 0;
+  const lost = Math.min(unit.hp, amount);
+  unit.hp -= lost;
   emit(s, { t: 'lose', who: who(s, unit), amount, reason });
   if (unit.hp === 0) emit(s, { t: 'died', who: who(s, unit) });
+  return lost;
 }
+
+// ---------- Hacks: passive items. Each is a list of triggers, { when, effects }, built from the same effect blocks as Mods ----------
+// when: 'self_damage' (each time the player takes health from himself: an Overspend toll, or a "lose health" or
+// damage effect of his own Mod or Hack that gets through), 'combat_start', 'turn_start'.
+export const HACK_WHEN = {
+  self_damage: 'Each time you damage yourself',
+  combat_start: 'At the start of each fight',
+  turn_start: 'At the start of each of your turns',
+};
+function fireHacks(s, when) {
+  if (s.player.hp === 0) return;
+  // Self-damage dealt by a "damages yourself" trigger does not set the same triggers off again, so a Hack can never loop.
+  if (when === 'self_damage' && s.triggerDepth > 0) return;
+  for (const id of s.hacks) {
+    const hack = byId(s.data.hacks, id);
+    for (const tr of hack.triggers || []) {
+      if (tr.when !== when) continue;
+      emit(s, { t: 'hack', hack: id });
+      if (when === 'self_damage') s.triggerDepth += 1;
+      resolveEffects(s, tr.effects, s.player, null, 'all_enemies');
+      if (when === 'self_damage') s.triggerDepth -= 1;
+    }
+  }
+}
+// One instance of the player hurting himself, whatever the amount.
+const selfDamaged = (s, lost) => { if (lost > 0) fireHacks(s, 'self_damage'); };
 
 function addStatus(s, unit, id, amount) {
   if (!alive(unit)) return;
@@ -124,10 +158,10 @@ function resolveEffects(s, effects, source, chosen, cardTarget) {
     const targets = effectTargets(s, eff, source, chosen, cardTarget);
     for (let k = 0; k < (eff.times || 1); k++) {
       for (const tg of targets) {
-        if (eff.do === 'damage') dealDamage(s, source, tg, eff.amount);
+        if (eff.do === 'damage') { const lost = dealDamage(s, source, tg, eff.amount); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
         else if (eff.do === 'guard') { tg.guard += eff.amount; emit(s, { t: 'guard', who: who(s, tg), amount: eff.amount }); }
         else if (eff.do === 'status') addStatus(s, tg, eff.status, eff.amount);
-        else if (eff.do === 'lose_health') loseHealth(s, tg, eff.amount, 'effect');
+        else if (eff.do === 'lose_health') { const lost = loseHealth(s, tg, eff.amount, 'effect'); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
         else if (eff.do === 'vit') { if (tg === s.player) s.player.vit += eff.amount; }
         else if (eff.do === 'draw') { if (tg === s.player) draw(s, eff.amount); }
         else throw new Error(`Unknown effect "${eff.do}"`);
@@ -175,6 +209,9 @@ function startPlayerTurn(s) {
   if (checkEnd(s)) return;
   s.player.vit = (r.carryOverVit ? s.player.vit : 0) + r.vitPerTurn;
   draw(s, r.handSize);
+  if (s.turn === 1) fireHacks(s, 'combat_start');
+  fireHacks(s, 'turn_start');
+  checkEnd(s);
 }
 
 // Health this Mod would cost on top of its Vit price, if played right now.
@@ -224,7 +261,7 @@ export function playCard(s, handIndex, targetIndex = null) {
   s.hand.splice(handIndex, 1);
   s.discard.push(inst);
   emit(s, { t: 'play', card: card.id, target: targetIndex });
-  if (toll > 0) loseHealth(s, s.player, toll, 'overspend');
+  if (toll > 0) selfDamaged(s, loseHealth(s, s.player, toll, 'overspend'));
   resolveEffects(s, card.effects, s.player, chosen, card.target);
   checkEnd(s);
   return true;
@@ -353,6 +390,15 @@ export function describeCard(data, card, s = null, target = null) {
   const out = other.map((t) => cap(t) + '.');
   if (foe.length) out.unshift(`Every enemy: ${foe.join(', ')}.`);
   return out.join(' ');
+}
+
+// Hack text, generated from its triggers the same way (a Hack may carry a hand-written `text` to override).
+export function describeHack(data, hack) {
+  if (hack.text) return hack.text;
+  return (hack.triggers || []).map((tr) => {
+    const what = describeCard(data, { effects: tr.effects || [], target: 'all_enemies' });
+    return `${HACK_WHEN[tr.when] || 'Sometimes'}: ${what.charAt(0).toLowerCase()}${what.slice(1)}`;
+  }).join(' ');
 }
 
 export function keywordText(data, word) {

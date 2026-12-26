@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import * as C from '../src/engine/combat.js';
-import { applyEdits, validate } from '../src/engine/content.js';
+import { FILES, applyEdits, validate, hackOwner, gainableHacks } from '../src/engine/content.js';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
 const load = (n) => JSON.parse(readFileSync(join(dir, n + '.json'), 'utf8'));
-const data = Object.fromEntries(['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters', 'characters', 'decks'].map((n) => [n, load(n)]));
+const data = Object.fromEntries(FILES.map((n) => [n, load(n)]));
 
 let failed = 0;
 const check = (name, ok, extra = '') => { if (!ok) { failed++; console.log(`FAIL  ${name} ${extra}`); } else console.log(`ok    ${name}`); };
@@ -108,6 +108,45 @@ const give = (s, ...ids) => { s.hand = ids.map((id, i) => ({ uid: 900 + i, id })
   const text = data.cards.map((c) => C.describeCard(data, c)).join(' ');
   const words = [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
   check('every keyword used on a Mod has an explanation', words.every((w) => C.keywordText(data, w)), words.join(','));
+}
+
+{
+  // Base Hacks and Hurt.
+  const s = fresh();
+  check('the Ward starts each fight with his base Hack and no Hurt', s.hacks.join() === 'ward_hurt' && !s.player.statuses.hurt);
+  give(s, 'knuckle_bloom', 'bone_shutter'); C.playCard(s, 0, 0); C.playCard(s, 0);
+  check('Mods that do not hurt the Ward give no Hurt', !s.player.statuses.hurt);
+  give(s, 'gland_surge'); C.playCard(s, 0);
+  check('a "lose health" Mod gives 1 Hurt', s.player.statuses.hurt === 1);
+  give(s, 'unhinge'); s.player.vit = 0; C.playCard(s, 0);
+  check('an Overspend gives 1 Hurt, whatever its size', s.player.statuses.hurt === 2);
+  give(s, 'gland_surge', 'marrow_spike'); s.player.vit = 0; C.playCard(s, 0); s.player.vit = 0; C.playCard(s, 0, 0);
+  check('Hurt adds up one per instance', s.player.statuses.hurt === 4);
+  s.enemies.forEach((e) => { e.hp = e.maxHp = 500; });
+  s.player.hp = s.player.maxHp = 500; s.player.statuses.bleed = 2;
+  C.endTurn(s); while (C.enemyStep(s));
+  check('damage from enemies and from Bleed gives no Hurt, and Hurt stays between turns', s.player.statuses.hurt === 4 && s.player.hp < 500);
+
+  const more = { ...data,
+    cards: [...data.cards, { id: 't_self', name: 'T', type: 'attack', cost: 0, target: 'self', effects: [{ do: 'damage', amount: 4, target: 'self' }] }],
+    hacks: [...data.hacks,
+      { id: 'loop', name: 'Loop', triggers: [{ when: 'self_damage', effects: [{ do: 'lose_health', amount: 1 }] }] },
+      { id: 'free', name: 'Free', triggers: [{ when: 'turn_start', effects: [{ do: 'guard', amount: 2 }] }, { when: 'combat_start', effects: [{ do: 'damage', amount: 3 }] }] }],
+    characters: [{ ...data.characters[0] }, { ...data.characters[0], id: 'other', name: 'Other', baseHack: 'loop' }] };
+  const o = C.createCombat(more, { characterId: 'other', encounterId: 'ick_street_pair', seed: 2 });
+  give(o, 'gland_surge'); const hp = o.player.hp; C.playCard(o, 0);
+  check('another character has their own base Hack, gains no Hurt, and a self-damage Hack cannot loop', o.hacks.join() === 'loop' && !o.player.statuses.hurt && hp - o.player.hp === 3);
+  const w = C.createCombat(more, { characterId: 'ward', encounterId: 'ick_street_pair', seed: 2 });
+  give(w, 't_self', 't_self'); w.player.guard = 4; C.playCard(w, 0); const blocked = w.player.statuses.hurt; C.playCard(w, 0);
+  check('self-damage fully stopped by Guard gives no Hurt; once it gets through it does', !blocked && w.player.statuses.hurt === 1);
+  check('base Hacks belong to one character and are kept out of what others can gain',
+    hackOwner(more, 'ward_hurt').id === 'ward' && hackOwner(more, 'free') === null && gainableHacks(more).map((h) => h.id).join() === 'free');
+  more.characters[1].baseHack = 'ward_hurt';
+  check('two characters sharing a base Hack is reported as a problem', validate(more).some((p) => p.includes('base Hack')));
+  more.characters[1].baseHack = 'free';
+  const f = C.createCombat(more, { characterId: 'other', encounterId: 'ick_street_pair', seed: 2 });
+  check('start-of-fight and start-of-turn Hacks fire', f.player.guard === 2 && f.enemies.every((e) => e.hp === e.maxHp - 3));
+  check('Hack text is generated from its triggers', C.describeHack(data, data.hacks[0]) === 'Each time you damage yourself: gain [1] {Hurt}.' && !!C.keywordText(data, 'Hurt'));
 }
 
 // ---- automated fights: a simple player that never overspends vs one that overspends freely ----

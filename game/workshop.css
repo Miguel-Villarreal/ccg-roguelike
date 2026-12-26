@@ -105,3 +105,5 @@
 #workshop .pick .step button{width:40px;height:36px;padding:0;font-size:20px;line-height:1}
 #workshop .pick .step strong{width:30px;text-align:center;font-size:18px}
 #workshop .pick .nocard{width:168px;height:250px;display:grid;place-items:center;border:1px dashed #5a2936;border-radius:8px;color:#ffc2cf;text-align:center;padding:10px}
+#workshop nav button{padding-left:9px;padding-right:9px}
+#workshop > header select{max-width:165px}

@@ -1,0 +1,4 @@
+[
+  { "id": "ward_hurt", "name": "Hurt", "art": "art/hack-hurt.webp", "enabled": true, "counter": "hurt",
+    "triggers": [ { "when": "self_damage", "effects": [ { "do": "status", "status": "hurt", "amount": 1 } ] } ] }
+]

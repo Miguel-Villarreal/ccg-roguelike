@@ -72,8 +72,25 @@ function ecg(n) { // one heartbeat spike per Vit; flat line at zero
   return d + ' H190';
 }
 
-function statusBadges(unit) {
-  const items = Object.entries(unit.statuses).map(([id, n]) => {
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const markup = (text) => esc(text).replace(/\[([^\]|]+)(?:\|\w+)?\]/g, '<span class="num">$1</span>').replace(/\{(\w+)\}/g, '<span class="kw">$1</span>');
+const playerHacks = () => s.hacks.map((id) => data.hacks.find((h) => h.id === id)).filter(Boolean);
+
+// The Hacks the player holds, as a row of painted icons under the top bar. A Hack that counts something
+// (the Ward's Hurt) shows the number on its icon; name and rules text are in the hover tooltip.
+function hackTray(p) {
+  return playerHacks().map((h) => {
+    const n = h.counter ? p.statuses[h.counter] || 0 : null;
+    return `<div class="hack ${n === 0 ? 'zero' : ''}" data-id="${esc(h.id)}">${h.art ? `<img src="${esc(h.art)}" alt="" draggable="false">` : `<i>${esc(h.name.slice(0, 1))}</i>`}
+      ${n === null ? '' : `<b class="mono">${n}</b>`}
+      <div class="tipbox"><h5>${esc(h.name)}</h5><p>${markup(C.describeHack(data, h))}</p></div></div>`;
+  }).join('');
+}
+
+function statusBadges(unit, isPlayer = false) {
+  // A status already counted on one of the player's Hack icons is not repeated as a badge.
+  const onHack = isPlayer ? playerHacks().map((h) => h.counter) : [];
+  const items = Object.entries(unit.statuses).filter(([id]) => !onHack.includes(id)).map(([id, n]) => {
     const d = data.statuses.find((x) => x.id === id);
     return `<span class="st ${d.good ? 'good' : ''}" title="${d.name}: ${d.description}">${d.name} ${n}</span>`;
   });
@@ -136,10 +153,11 @@ function render() {
   $('#tollrate').title = `Overspending: each Vit you spend beyond your balance costs ${rate} health`;
   $('#tollrate').style.display = data.rules.overspend.enabled ? '' : 'none';
   $('#tophp').textContent = `${p.hp}/${p.maxHp}`;
+  $('#hacks').innerHTML = hackTray(p);
 
   const ward = $('#ward');
   ward.title = p.name;
-  ward.innerHTML = `${figure(p.art, p.height)}<div class="plate">${hpBar(p)}${guardBadge(p)}${statusBadges(p)}</div>`;
+  ward.innerHTML = `${figure(p.art, p.height)}<div class="plate">${hpBar(p)}${guardBadge(p)}${statusBadges(p, true)}</div>`;
 
   const n = s.enemies.length;
   $('#enemies').innerHTML = s.enemies.map((e, i) => {
@@ -187,6 +205,7 @@ function showEvents() {
       if (ev.amount > 0) { float(ev.who, `−${ev.amount}`); const el = unitEl(ev.who); if (el) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); } }
       else if (ev.blocked > 0) float(ev.who, 'blocked', 'block');
     } else if (ev.t === 'lose') float(ev.who, `−${ev.amount}`);
+    else if (ev.t === 'hack') { const el = document.querySelector(`.hack[data-id="${ev.hack}"]`); if (el) { el.classList.remove('fire'); void el.offsetWidth; el.classList.add('fire'); } }
   }
 }
 function after() { render(); showEvents(); }

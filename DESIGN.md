@@ -24,14 +24,14 @@ Status key: **Decided** (Miguel confirmed), **Proposed** (awaiting Miguel), **Op
 
 ### 2.2 Run structure — Decided
 - Branching map with fights, elites, rest stops, events, a shop and a boss.
-- Card rewards after fights, plus passive items (the "relic" equivalent; our own name is chosen once setting and narrative exist).
+- Card rewards after fights, plus passive items, called **Hacks** (the "relic" equivalent; name set by Miguel, 2026-12-26). See 2.8.
 - First playable version: one act, roughly 20 to 30 minutes per run.
 
 ### 2.3 Starting content — Decided (quantities)
 - 1 playable character (a straightforward archetype that teaches the core systems)
 - About 25 cards
 - 6 regular enemies, 2 elites, 1 boss
-- 8 passive items
+- 8 passive items (Hacks)
 - 6 status effects
 
 ### 2.4 Setting and world — Decided (Miguel, 2026-12-17)
@@ -75,13 +75,22 @@ Reference images are in `docs/references/`. They are mood and style references o
 ### 2.6 Still to decide
 - **Complexity level** — Decided: approachable for the first version (attack, guard, four to six plainly worded status effects; Overspend is the one deep per-turn decision). Miguel wants more complexity eventually, after a simple version is running and played.
 - Other combat details (block or defence model, hand size and draw, card upgrades, card removal, deck exhaust rules) — Open.
-- Name for passive items, final name for Overspend, game title — Open.
+- Final name for Overspend, game title — Open.
 
 ### 2.7 How it differs from Slay the Spire (so far)
 - Overspend: energy is a soft limit; health is a second resource you can burn for tempo.
 - Strict perfect-information rule for all damage and effects.
 - Energy and currency are the same thing in the fiction (Vit), and the setting is an original surveillance-state dystopia rather than fantasy.
+- Every character has a base mechanic of their own, delivered as a starting Hack no one else can gain (the Ward's is Hurt, which rewards hurting yourself and ties into Overspend).
 - (More to come from aesthetic and further system decisions.)
+
+### 2.8 Hacks and character base mechanics — Decided (Miguel, 2026-12-26)
+- **Hacks** are the game's passive items. A Hack is a list of triggers: "when this happens, do these effects", using the same effect blocks as Mods.
+- **Base mechanic.** Each character has their own base mechanic, different from every other character's. It acts as that character's starting Hack (the **base Hack**). A base Hack can never be gained by any other character: it is kept out of every reward and shop pool (`gainableHacks()` in `content.js` is the one place future run code must take Hacks from).
+- **The Ward's base mechanic is Hurt.** Each time the Ward damages himself, he gains 1 Hurt. Hurt does nothing by itself; it is there to trigger Mods and Mod effects, which Miguel will add later.
+- **How "damages himself" is read (a thread's reading, to be confirmed by Miguel):** 1 Hurt per instance, whatever the amount. An instance is any health the Ward takes from himself: an Overspend toll, or a "lose health" or damage effect of his own Mod or Hack that actually costs health (self-damage fully stopped by Guard does not count). Damage from enemies and from statuses such as Bleed does not count. A Mod played with Overspend that also has "lose health" gives 2 Hurt (two instances).
+- **Still open about Hurt:** whether it resets (currently it builds up for the whole fight and starts at 0 each fight; "Over time" on the Hurt status in the Workshop changes that), and how Mods will use it (thresholds, spending it, scaling). Those need new building blocks when the Hurt Mods are designed.
+- **On screen:** the player's Hacks sit as round painted icons under the top bar, top left. A Hack that counts something shows the number on its icon (Hurt shows 0 from the start), pulses when it triggers, and explains itself in a hover tooltip. A status counted on a Hack icon is not repeated as a badge under the Ward.
 
 ## 3. Tweaking toolset — Decided (scope)
 An editor page inside the game, with no code needed:
@@ -94,18 +103,20 @@ An editor page inside the game, with no code needed:
 
 ### 3.1 The Workshop, version 1 — Built (2026-12-17)
 Open it from the game with the **Workshop** button in the top bar (or the W key, or `?workshop` in the address).
-- Tabs: Mods, Enemies, Fights, Statuses, Character, Decks, Keywords, Rules. Each list item has a form; an amber dot marks items changed from the original.
+- Tabs: Mods, Enemies, Fights, Statuses, Character, Hacks, Decks, Keywords, Rules. Each list item has a form; an amber dot marks items changed from the original.
 - Mods: name, type, Vit cost, aim, picture, available toggle, a list of effects from dropdowns (deal damage, gain Guard, apply a status, gain Vit, lose health, draw), optional custom text, and a live card preview.
 - Enemies: health, size, picture, moves (each a list of effects plus the intent icon shown: attack, guard, buff or debuff; `ICON` in `main.js` and `INTENTS` in `editor.js` list them, more to be added as needed), and how the next move is picked (fixed order or weighted chances with a repeat limit).
 - Fights: one to three enemies and a background. Character: health, size, picture, starting deck counts. Rules: Vit per turn, hand size, carry-over, Guard expiry, Overspend on/off, toll and lethality.
 - **Decks (test decks, added 2026-12-26):** build any number of named decks from a character's Mods, shown as a grid of the real cards: clicking a card shows its − and + buttons, a green badge shows the copies in the deck, and Mods not in the deck are dimmed (Miguel asked for real cards instead of a text list, 2026-12-26) (a new deck starts as a copy of the starting deck; buttons copy the starting deck again or empty it; the heading counts Mods by type). Each deck lists every saved fight with a **Fight** button that starts that fight with that deck. The header also has a deck picker beside the fight picker, used by Playtest ("Starting deck" is the default). A test deck never changes the character's starting deck. During such a fight the top bar shows "Test deck: name", and Fight again keeps the deck. Mods are not yet tied to a character, so every Mod is offered; when a second character arrives, Mods need an owner field and this list must filter by it.
 - New, Duplicate, Delete (blocked while something still uses the item) and Restore original.
 - **Playtest** closes the Workshop and starts the chosen fight with the edited content. A red bar lists problems in plain language and blocks Playtest until they are fixed (`validate()` in `content.js`).
-- Not in version 1: passive items (they do not exist in the engine yet), conditions on effects, uploading new pictures (the picture field offers the images already in `game/art/`; new art is added by a thread).
+- **Hacks (added 2026-12-26):** name, picture, available toggle, the number shown on its icon (none, or the amount of a status), and a list of triggers. Each trigger is a "When" dropdown (each time you damage yourself, at the start of each fight, at the start of each of your turns) plus a list of effects from the same dropdowns as Mods. The text shown to the player is written automatically ("Reads as"), with an optional custom text. The form says whether the Hack is someone's base Hack. The Character tab has a **Base Hack** dropdown; a Hack that is one character's base is not offered to another, and it cannot be deleted while it is someone's base.
+- Statuses have a kind "Nothing by itself: a counter that Hacks and Mods use" (Hurt is one).
+- Not in version 1: conditions on effects, uploading new pictures (the picture field offers the images already in `game/art/`; new art is added by a thread).
 
 ### 3.2 Where Workshop edits live, and how they reach the repo
 - The shipped files in `game/data/` are never changed by the Workshop. Edits are saved separately as an overlay and laid over the shipped content at start-up (`applyEdits()` in `content.js`).
-- On the shared page, edits are saved in the page's own database: collections `cards`, `enemies`, `encounters`, `statuses`, `characters`, `decks` (one document per edited item, id = item id, body = the whole item, or `{ "_deleted": true }` for a removed shipped item) and `config` (documents `rules` and `keywords`, the latter as `{ words: {...} }`). They persist across reloads and devices. The Workshop shows "All changes saved".
+- On the shared page, edits are saved in the page's own database: collections `cards`, `enemies`, `encounters`, `statuses`, `characters`, `decks`, `hacks` (one document per edited item, id = item id, body = the whole item, or `{ "_deleted": true }` for a removed shipped item) and `config` (documents `rules` and `keywords`, the latter as `{ words: {...} }`). They persist across reloads and devices. The Workshop shows "All changes saved".
 - Anywhere else (a local server), edits are saved in that browser only (localStorage key `ccg-workshop-edits`). The Workshop shows "Saved in this browser only".
 - **Making edits permanent (a thread does this when Miguel asks, for example "save my Workshop edits to the repo"):**
   1. Read every collection above from the shared page's database (`db_list` with the page's slug from project memory) and write them into one JSON file shaped `{ cards: {id: body}, ..., config: { rules, keywords } }`.
@@ -147,7 +158,8 @@ game/                the actual game
 ### 4.3 Conventions
 - **Content is data.** Every Mod, enemy, encounter, status, keyword, character, test deck and rule value lives in `game/data/*.json`. Test decks (`decks.json`, shipped empty) are `{ id, name, character, cards: [Mod ids] }`; `createCombat` takes an optional `deck` list that replaces the starting deck for that fight. The engine has no card-specific or enemy-specific code. The tweaking toolset will be an editor for these files.
 - **Effects are building blocks.** A Mod or enemy move is a list of effects: `{ "do": "damage" | "guard" | "status" | "vit" | "lose_health" | "draw", "amount": n, "times"?: n, "status"?: id, "target"?: "chosen" | "self" | "all_enemies" | "player" }`. A new mechanic means adding one new `do` block (or status `kind`) in `combat.js`, a test for it in `sim.js`, and a line here.
-- **Status kinds** (in `statuses.json`): `attack_add`, `attack_dealt_mult`, `attack_taken_mult`, `turn_start_damage`; `decay` is `per_turn` or `none`. Current statuses: Brawn, Exposed, Feeble, Bleed (only Exposed is used by a Mod so far).
+- **Hacks** (`hacks.json`): `{ id, name, art, enabled, counter?: status id shown on the icon, text?, triggers: [{ when, effects }] }`. `when` is `self_damage`, `combat_start` or `turn_start` (`HACK_WHEN` in `combat.js`; a new moment means one entry there, one `fireHacks(s, '<when>')` call at the right place in the engine, and the id in `WHENS` in `validate()`). A character names their base Hack in `baseHack`. A fight holds the player's Hacks in `s.hacks`; when one triggers the engine emits `{ t: 'hack', hack: id }`. Effects of a `self_damage` trigger cannot set `self_damage` triggers off again, so Hacks cannot loop. Hack text is generated by `describeHack`.
+- **Status kinds** (in `statuses.json`): `attack_add`, `attack_dealt_mult`, `attack_taken_mult`, `turn_start_damage`, `counter` (does nothing itself; Hurt); `decay` is `per_turn` or `none`. Current statuses: Brawn, Exposed, Feeble, Bleed, Hurt (only Exposed is used by a Mod so far).
 - **Enemy patterns:** `sequence` (fixed order, loops) or `weighted` (seeded random pick with `maxRepeat`). The next move is always chosen ahead of time and shown.
 - **Perfect information is enforced in code:** intent numbers and card text are computed by the same function that applies the damage (`attackDamage`), and a test checks that the shown number equals the damage taken. Timed statuses on the player tick down at the start of the player's turn, after enemies act, for the same reason.
 - **Card text is generated** from the effects (`describeCard`), so it cannot disagree with what a Mod does. Passed a fight and a target enemy, it gives the exact damage on that enemy (the held-over-an-enemy preview; `preview()` in `main.js` swaps the text in), counts statuses the Mod itself applies earlier in its effect list, and marks changed numbers as `[n|up]` or `[n|down]` for colouring. A test checks that the previewed number equals the damage dealt. Keywords come out in `{braces}`; the UI colours them and builds the tooltip from `keywords.json` or the status description. A Mod may carry a hand-written `text` to override.
@@ -159,13 +171,15 @@ Done so far: foundations, art route, UI baseline, a first playable single fight 
 
 Next, in order:
 1. Miguel tries the Workshop and gives feedback (saving to the shared page's database is confirmed working). Note that an item he has edited overrides the shipped version entirely, so later changes to that item in `data/` stay hidden from him until he restores the original or his edits are synced.
-2. Workshop follow-ups as mechanics arrive: passive items tab, conditions on effects, a way to add pictures.
+2. Mods that use Hurt (Miguel will send them). They need new building blocks, for example a condition "if you have N Hurt", "spend N Hurt", or an amount that grows with Hurt; add them to the engine, the Workshop dropdowns, card text and tests together. Miguel also needs to confirm the reading of "damages himself" in 2.8 and whether Hurt resets.
+2b. Workshop follow-ups as mechanics arrive: conditions on effects, a way to add pictures, more Hack trigger moments.
 3. Fill out content to the agreed starting amounts (about 25 Mods, 6 enemies, 2 elites, 1 boss, 8 passive items, 6 statuses), with art for each. Painted icons are still needed for status badges (currently small text pills).
 4. The run layer: branching map of the Ick, Gal rewards (buy one Mod or keep the Gal), shops, rest stops, events, boss.
 5. Full run simulator and balance reports.
-Still open: card upgrades, card removal, names for passive items and for Overspend, game title.
+Still open: card upgrades, card removal, final name for Overspend, game title.
 
 ## 6. Changelog
+- **2026-12-26** — Hacks (the passive items) exist: data file `hacks.json`, triggers in the engine, a row of Hack icons on the combat screen, and a Hacks tab in the Workshop. Each character has a base Hack only they can have (section 2.8). The Ward's is **Hurt**: 1 Hurt each time he damages himself (Overspend or his own "lose health"), shown as a number on the Hack icon. New status kind `counter`. No Mods use Hurt yet.
 - **2026-12-26** — Workshop: new Decks tab for building test decks and fighting any saved fight with them (section 3.1). New data file `decks.json`, engine option `deck`, validation and rule checks for decks.
 - **2026-12-26** — Health cost preview: the Ward's health bar shows what the Mod in hand would cost (Overspend toll and self-damage) before it is played.
 - **2026-12-26** — Damage preview: a Mod held over an enemy shows the damage that enemy will really take (Exposed and the like), green when raised and red when lowered.

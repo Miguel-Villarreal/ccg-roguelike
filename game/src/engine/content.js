@@ -1,8 +1,8 @@
 // Content helpers shared by the game, the Workshop editor, the tests and the repo sync tool.
 // Pure functions: no DOM, no files.
 
-export const FILES = ['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters', 'characters', 'decks'];
-export const LISTS = ['cards', 'enemies', 'encounters', 'statuses', 'characters', 'decks']; // files that are lists of items with ids
+export const FILES = ['rules', 'keywords', 'statuses', 'cards', 'enemies', 'encounters', 'characters', 'decks', 'hacks'];
+export const LISTS = ['cards', 'enemies', 'encounters', 'statuses', 'characters', 'decks', 'hacks']; // files that are lists of items with ids
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
@@ -28,6 +28,12 @@ export function applyEdits(shipped, edits = {}) {
   if (cfg.keywords && cfg.keywords.words) out.keywords = clone(cfg.keywords.words);
   return out;
 }
+
+// Base Hacks. Each character starts with one Hack of their own (their "base mechanic"), and no other character
+// can ever gain it. hackOwner gives the character a Hack belongs to, or null when anyone may gain it.
+export const hackOwner = (data, hackId) => data.characters.find((c) => c.baseHack === hackId) || null;
+// The Hacks a character may be offered during a run (rewards, shops): every available Hack that is nobody's base Hack.
+export const gainableHacks = (data) => (data.hacks || []).filter((h) => h.enabled !== false && !hackOwner(data, h.id));
 
 // Returns a list of plain-language problems that would break a fight. Empty list means the content is playable.
 export function validate(data) {
@@ -67,6 +73,16 @@ export function validate(data) {
     if (!num(ch.health) || ch.health < 1) problems.push(`${ch.name}: health must be at least 1.`);
     if (!ch.deck || ch.deck.length === 0) problems.push(`${ch.name}: the starting deck is empty.`);
     else if (ch.deck.some((id) => !has(data.cards, id))) problems.push(`${ch.name}: the starting deck includes a Mod that no longer exists.`);
+    if (ch.baseHack && !has(data.hacks || [], ch.baseHack)) problems.push(`${ch.name}: the base Hack no longer exists.`);
+    if (ch.baseHack && data.characters.some((o) => o !== ch && o.baseHack === ch.baseHack)) problems.push(`${ch.name}: the base Hack is also another character's. Each character needs their own.`);
+  }
+  const WHENS = ['self_damage', 'combat_start', 'turn_start'];
+  for (const h of data.hacks || []) {
+    if (h.counter && !has(data.statuses, h.counter)) problems.push(`Hack "${h.name}": the number shown on it is a status that no longer exists.`);
+    (h.triggers || []).forEach((tr, i) => {
+      if (!WHENS.includes(tr.when)) problems.push(`Hack "${h.name}", trigger ${i + 1}: choose when it happens.`);
+      checkEffects(tr.effects, `Hack "${h.name}", trigger ${i + 1}`);
+    });
   }
   for (const d of data.decks || []) {
     if (!has(data.characters, d.character)) problems.push(`Deck "${d.name}": pick a character that exists.`);
