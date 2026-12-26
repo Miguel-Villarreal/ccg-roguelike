@@ -267,3 +267,5 @@
   .keep:hover .tipbox{display:block}
   .pt.clock>b{border-color:#3df2d0;color:#3df2d0;border-radius:3px}
   .card p.long{font-size:12.5px;line-height:1.2}
+  .tipbox p.sub{margin-top:5px;color:#8fa19d}
+  .tipbox p.sub b{color:#ff7cc4}

@@ -14,5 +14,10 @@
   { "id": "haemophilia",   "name": "Haemophilia",   "type": "patch",   "cost": 1, "target": "self",  "art": "art/mod-haemophilia.jpg", "enabled": true,
     "effects": [ { "do": "status", "status": "haemophilia", "amount": 1 }, { "do": "status", "status": "haemophilia_patch", "amount": 1 } ] },
   { "id": "callus",        "name": "Callus",        "type": "guard",   "cost": 1, "target": "self",  "art": "art/mod-callus.jpg", "enabled": true,
-    "effects": [ { "do": "guard", "amount": 4, "perAmount": 2, "perStatus": "hurt" } ] }
+    "effects": [ { "do": "guard", "amount": 4, "perAmount": 2, "perStatus": "hurt" } ] },
+  { "id": "relapse",       "name": "Relapse",       "type": "attack",  "cost": 1, "target": "enemy", "art": "art/mod-relapse.jpg", "enabled": true, "vanish": true,
+    "effects": [ { "do": "status", "status": "hurt", "amount": 0, "perAmount": 1, "perStatus": "hurt", "perKind": "spent" },
+                 { "do": "damage", "amount": 0, "perAmount": 1, "perStatus": "hurt", "perKind": "spent" } ] },
+  { "id": "pin_prick",     "name": "Pin Prick",     "type": "utility", "cost": 1, "target": "self",  "art": "art/mod-pin-prick.jpg", "enabled": true,
+    "effects": [ { "do": "status", "status": "hurt", "amount": 1 } ] }
 ]

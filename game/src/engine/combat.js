@@ -166,8 +166,13 @@ function clearStatus(s, unit, id) {
     return;
   }
   delete unit.statuses[id];
+  // Stacks removed this way count as "spent" for the rest of the fight (Hurt spent); Mods can read the tally.
+  unit.spent = unit.spent || {};
+  unit.spent[id] = (unit.spent[id] || 0) + had;
   emit(s, { t: 'status', who: who(s, unit), status: id, amount: -had });
 }
+// How much of a status a fighter has spent (had removed by a "remove all" effect) so far this fight.
+export const spentOf = (unit, id) => (unit.spent || {})[id] || 0;
 // Uses of per-turn keepers come back at the start of the owner's turn.
 function refreshKeepers(s, unit) {
   for (const id of Object.keys(unit.kept || {})) if (statusDef(s, id).per === 'turn') delete unit.kept[id];
@@ -193,9 +198,10 @@ function effectTargets(s, eff, source, chosen, cardTarget) {
   return chosen && alive(chosen) ? [chosen] : [];
 }
 
-// An effect's amount: its own, plus `perAmount` more for each stack of `perStatus` the source has (guard and damage).
+// An effect's amount: its own, plus `perAmount` more for each stack of `perStatus` the source has, or, with
+// `perKind: 'spent'`, for each stack of it the source has spent this fight (guard, damage and status effects).
 // Reading a status this way never uses it up; only an explicit "remove all" effect removes stacks.
-export const effectAmount = (eff, source) => eff.amount + (eff.perStatus ? (eff.perAmount || 0) * (source.statuses[eff.perStatus] || 0) : 0);
+export const effectAmount = (eff, source) => eff.amount + (eff.perStatus ? (eff.perAmount || 0) * (eff.perKind === 'spent' ? spentOf(source, eff.perStatus) : source.statuses[eff.perStatus] || 0) : 0);
 
 // How many times an effect happens: its own hits, plus one more per stack of its repeatPer status on the source.
 export const effectTimes = (eff, source) => (eff.times || 1) + (eff.repeatPer ? source.statuses[eff.repeatPer] || 0 : 0);
@@ -211,7 +217,7 @@ function resolveEffects(s, effects, source, chosen, cardTarget) {
       for (const tg of targets) {
         if (eff.do === 'damage') { const lost = dealDamage(s, source, tg, effectAmount(eff, source)); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
         else if (eff.do === 'guard') { const n = effectAmount(eff, source); tg.guard += n; emit(s, { t: 'guard', who: who(s, tg), amount: n }); }
-        else if (eff.do === 'status') addStatus(s, tg, eff.status, eff.amount);
+        else if (eff.do === 'status') { const n = effectAmount(eff, source); if (n > 0) addStatus(s, tg, eff.status, n); }
         else if (eff.do === 'clear_status') clearStatus(s, tg, eff.status);
         else if (eff.do === 'lose_health') { const lost = loseHealth(s, tg, eff.amount, 'effect'); if (source === s.player && tg === s.player) selfDamaged(s, lost); }
         else if (eff.do === 'vit') { if (tg === s.player) s.player.vit += eff.amount; }
@@ -436,7 +442,8 @@ function checkEnd(s) {
 // A number that differs from the Mod's base value is marked [n|up] or [n|down] so the UI can colour it.
 export function describeCard(data, card, s = null, target = null) {
   if (card.text) return card.text;
-  const src = s ? { statuses: { ...s.player.statuses } } : null;
+  const src = s ? { statuses: { ...s.player.statuses }, spent: { ...(s.player.spent || {}) } } : null;
+  let lastSpent = null; // set by "regain all X spent this fight", so a hit that follows can read "the same amount"
   // Statuses the player's Hacks hand out each time he damages himself (Hurt): counted for the Overspend toll this Mod
   // would cost right now and for its own "lose health" effects, so numbers that depend on them are exact.
   const regained = new Set(); // statuses this Mod itself would make the player gain before they are removed
@@ -465,7 +472,7 @@ export function describeCard(data, card, s = null, target = null) {
       // In a fight, say so when a Patch will keep the status this time.
       const keeper = s && onSelf && (src.statuses[eff.status] || 0) > 0 ? keeperOf(s, s.player, eff.status, regained.has(eff.status)) : null;
       other.push(`remove all {${byId(data.statuses, eff.status).name}}${keeper ? ' ([kept])' : ''}`);
-      if (src && onSelf && !keeper) delete src.statuses[eff.status];
+      if (src && onSelf && !keeper) { src.spent[eff.status] = (src.spent[eff.status] || 0) + (src.statuses[eff.status] || 0); delete src.statuses[eff.status]; }
       continue;
     }
     // A Patch reads as the stacks it adds; what the status does is in its tooltip (Miguel's wording, 2026-12-26).
@@ -485,15 +492,30 @@ export function describeCard(data, card, s = null, target = null) {
     else if (eff.do === 'draw') text = `draw [${eff.amount}]`;
     else if (d) text = d.good ? `gain [${eff.amount}] {${d.name}}` : `apply [${eff.amount}] {${d.name}}`;
     else continue;
-    if (eff.perStatus && (eff.do === 'guard' || eff.do === 'damage')) {
-      const what = eff.do === 'guard' ? 'Gain' : 'Deal', unit = eff.do === 'guard' ? '{Guard}' : 'damage';
-      if (eff.do === 'damage') text = `deal [${eff.amount}] damage${times}`; // the base number; the exact total follows
-      text += `. ${what} [${eff.perAmount || 0}] additional ${unit} for each {${byId(data.statuses, eff.perStatus).name}}`;
-      if (src) text += ` ([${eff.do === 'damage' ? shownDamage(eff).split('|')[0] : effectAmount(eff, src)}] now)`;
+    if (eff.perStatus && (eff.do === 'guard' || eff.do === 'damage' || d)) {
+      const pname = `{${byId(data.statuses, eff.perStatus).name}}`, spent = eff.perKind === 'spent';
+      const total = src ? (eff.do === 'damage' ? shownDamage(eff).split('|')[0] : effectAmount(eff, src)) : null;
+      const unit = eff.do === 'guard' ? '{Guard}' : eff.do === 'damage' ? 'damage' : `{${d.name}}`;
+      if (spent && eff.amount === 0 && eff.perAmount === 1) {
+        // The whole amount is what was spent: reads as "regain all ...", "... equal to ...", or "the same amount".
+        if (eff.do === 'damage' && lastSpent === eff.perStatus && other.length && !all) {
+          other[other.length - 1] = `${other[other.length - 1].replace(/ \(\[\d+\]\)$/, '')} and deal the same amount of damage${times}${src ? ` ([${total}])` : ''}`;
+          continue;
+        }
+        if (d && eff.status === eff.perStatus) text = `regain all ${pname} spent this fight`;
+        else if (eff.do === 'damage') text = `deal damage equal to the ${pname} spent this fight${times}`;
+        else text = `gain ${unit} equal to the ${pname} spent this fight`;
+        if (src) text += ` ([${total}])`;
+        lastSpent = eff.perStatus;
+      } else {
+        if (eff.do === 'damage') text = `deal [${eff.amount}] damage${times}`; // the base number; the exact total follows
+        text += `. ${eff.do === 'damage' ? 'Deal' : 'Gain'} [${eff.perAmount || 0}] additional ${unit} for each ${pname}${spent ? ' spent this fight' : ''}`;
+        if (src) text += ` ([${total}] now)`;
+      }
     }
     if (d && src) { // carry this status forward to the Mod's later hits
       const unit = d.good || eff.target === 'self' || eff.target === 'player' ? src : foeNow;
-      if (unit) unit.statuses[d.id] = (unit.statuses[d.id] || 0) + eff.amount * (eff.times || 1);
+      if (unit) unit.statuses[d.id] = (unit.statuses[d.id] || 0) + effectAmount(eff, src) * (eff.times || 1);
     }
     (all ? foe : other).push(text);
   }
