@@ -83,10 +83,22 @@ const playerHacks = () => s.hacks.map((id) => data.hacks.find((h) => h.id === id
 function hackTray(p) {
   return playerHacks().map((h) => {
     const n = h.counter ? p.statuses[h.counter] || 0 : null;
+    // Beside a counting Hack: what guards its status from being removed (Haemophilia), with the uses left.
+    const guards = !h.counter ? '' : data.statuses.filter((d) => d.kind === 'keep_status' && d.protects === h.counter && p.statuses[d.id]).map((d) => {
+      const left = C.keepsLeft(s.player, d.id), patch = data.cards.find((c) => c.type === 'patch' && c.art && c.effects.some((e) => e.do === 'status' && e.status === d.id));
+      const what = data.statuses.find((x) => x.id === h.counter).name;
+      return `<span class="keep ${left ? '' : 'zero'}" style="${patch ? `background-image:url(${esc(patch.art)})` : ''}"><b class="mono">${left}</b>
+        <span class="tipbox"><h5>${esc(d.name)}</h5><p>${left ? `${esc(what)} will be kept the next ${left === 1 ? 'time' : `${left} times`} it would be removed.` : `Used up. Comes back ${d.per === 'gain' ? `when you gain ${esc(what)} again` : d.per === 'turn' ? 'next turn' : 'next fight'}.`}</p></span></span>`;
+    }).join('');
+    return `<div class="hackslot">${hackOne(h, n)}${guards}</div>`;
+  }).join('');
+}
+function hackOne(h, n) {
+  {
     return `<div class="hack ${n === 0 ? 'zero' : ''}" data-id="${esc(h.id)}">${h.art ? `<img src="${esc(h.art)}" alt="" draggable="false">` : `<i>${esc(h.name.slice(0, 1))}</i>`}
       ${n === null ? '' : `<b class="mono">${n}</b>`}
       <div class="tipbox"><h5>${esc(h.name)}</h5><p>${markup(C.describeHack(data, h))}</p></div></div>`;
-  }).join('');
+  }
 }
 
 function statusBadges(unit, isPlayer = false) {

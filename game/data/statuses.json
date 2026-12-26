@@ -9,6 +9,6 @@
     "description": "At the start of its turn, loses health equal to its Bleed, then Bleed drops by 1." },
   { "id": "hurt",    "name": "Hurt",    "kind": "counter",           "value": 1,    "decay": "none",     "good": true,
     "description": "Gained each time you damage yourself. Some Mods feed on it." },
-  { "id": "haemophilia", "name": "Haemophilia", "kind": "keep_status", "value": 1, "decay": "none", "good": true, "protects": "hurt", "per": "turn",
+  { "id": "haemophilia", "name": "Haemophilia", "kind": "keep_status", "value": 1, "decay": "none", "good": true, "protects": "hurt", "per": "gain",
     "description": "Stacks of {Hurt} are not removed the first time they trigger." }
 ]

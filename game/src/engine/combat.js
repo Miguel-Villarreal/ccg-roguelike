@@ -132,18 +132,25 @@ function addStatus(s, unit, id, amount) {
   statusDef(s, id); // validates the id
   unit.statuses[id] = (unit.statuses[id] || 0) + amount;
   emit(s, { t: 'status', who: who(s, unit), status: id, amount });
+  // Gaining a status again gives back the spent uses of whatever guards it "until gained again".
+  if (amount > 0) for (const k of Object.keys(unit.kept || {})) { const d = statusDef(s, k); if (d.protects === id && d.per === 'gain') delete unit.kept[k]; }
 }
 
 // A status of kind 'keep_status' guards another status (`protects`): the first time that status would be removed,
-// it stays. One use per stack, and the uses come back each turn (`per: 'turn'`) or never (`per: 'fight'`).
+// it stays. One use per stack. The uses come back when the protected status is gained again (`per: 'gain'`),
+// each turn (`per: 'turn'`) or never (`per: 'fight'`).
 // Returns the guarding status that would step in right now, or null. Used by the rules and by card text alike.
-export function keeperOf(s, unit, statusId) {
+// regained: work it out as if the protected status had just been gained again (for card text previews).
+export function keeperOf(s, unit, statusId, regained = false) {
   for (const [id, n] of Object.entries(unit.statuses)) {
     const d = statusDef(s, id);
-    if (d.kind === 'keep_status' && d.protects === statusId && n > ((unit.kept || {})[id] || 0)) return d;
+    const used = regained && d.per === 'gain' ? 0 : (unit.kept || {})[id] || 0;
+    if (d.kind === 'keep_status' && d.protects === statusId && n > used) return d;
   }
   return null;
 }
+// Uses a guarding status has left right now (its stacks minus the uses spent).
+export const keepsLeft = (unit, keeperId) => Math.max(0, (unit.statuses[keeperId] || 0) - ((unit.kept || {})[keeperId] || 0));
 function clearStatus(s, unit, id) {
   const had = unit.statuses[id] || 0;
   if (!had) return;
@@ -159,7 +166,7 @@ function clearStatus(s, unit, id) {
 }
 // Uses of per-turn keepers come back at the start of the owner's turn.
 function refreshKeepers(s, unit) {
-  for (const id of Object.keys(unit.kept || {})) if (statusDef(s, id).per !== 'fight') delete unit.kept[id];
+  for (const id of Object.keys(unit.kept || {})) if (statusDef(s, id).per === 'turn') delete unit.kept[id];
 }
 
 // ---------- effects: the building blocks every Mod and enemy move is made of ----------
@@ -402,11 +409,12 @@ export function describeCard(data, card, s = null, target = null) {
   const src = s ? { statuses: { ...s.player.statuses } } : null;
   // Statuses the player's Hacks hand out each time he damages himself (Hurt): counted for the Overspend toll this Mod
   // would cost right now and for its own "lose health" effects, so numbers that depend on them are exact.
+  const regained = new Set(); // statuses this Mod itself would make the player gain before they are removed
   const selfHit = () => {
     if (!src) return;
     for (const id of s.hacks) for (const tr of byId(data.hacks, id).triggers || []) {
       if (tr.when !== 'self_damage') continue;
-      for (const e of tr.effects) if (e.do === 'status' && (!e.target || e.target === 'self')) src.statuses[e.status] = (src.statuses[e.status] || 0) + e.amount;
+      for (const e of tr.effects) if (e.do === 'status' && (!e.target || e.target === 'self')) { src.statuses[e.status] = (src.statuses[e.status] || 0) + e.amount; regained.add(e.status); }
     }
   };
   if (s && card.cost !== undefined && s.hand.some((inst) => inst.id === card.id) && overspendToll(s, card) > 0) selfHit();
@@ -425,7 +433,7 @@ export function describeCard(data, card, s = null, target = null) {
     if (eff.do === 'clear_status') {
       const onSelf = !eff.target || eff.target === 'self' || eff.target === 'player';
       // In a fight, say so when a Patch will keep the status this time.
-      const keeper = s && onSelf && (src.statuses[eff.status] || 0) > 0 ? keeperOf(s, s.player, eff.status) : null;
+      const keeper = s && onSelf && (src.statuses[eff.status] || 0) > 0 ? keeperOf(s, s.player, eff.status, regained.has(eff.status)) : null;
       other.push(`remove all {${byId(data.statuses, eff.status).name}}${keeper ? ' ([kept])' : ''}`);
       if (src && onSelf && !keeper) delete src.statuses[eff.status];
       continue;

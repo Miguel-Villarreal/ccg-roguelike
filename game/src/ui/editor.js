@@ -9,7 +9,7 @@ import * as store from './storage.js';
 // ---------- option lists (the dropdowns) ----------
 const EFFECTS = [['damage', 'Deal damage'], ['guard', 'Gain Guard'], ['status', 'Apply a status'], ['vit', 'Gain Vit'], ['lose_health', 'Lose health'], ['draw', 'Draw Mods'], ['clear_status', 'Remove all of a status']];
 const CARD_TYPES = [['attack', 'Attack'], ['guard', 'Guard'], ['utility', 'Utility'], ['patch', 'Patch (stays active all fight, card vanishes)']];
-const KEEP_PER = [['turn', 'Once each turn'], ['fight', 'Once each fight']];
+const KEEP_PER = [['gain', 'Once, and again each time that status is gained'], ['turn', 'Once each turn'], ['fight', 'Once each fight']];
 const CARD_TARGETS = [['enemy', 'One enemy (player picks)'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
 const CARD_EFF_TARGETS = [['', 'Automatic'], ['chosen', 'The picked enemy'], ['all_enemies', 'Every enemy'], ['self', 'The Ward himself']];
 const HACK_EFF_TARGETS = [['', 'Automatic'], ['all_enemies', 'Every enemy'], ['self', 'The owner himself']];
@@ -403,7 +403,7 @@ function onField(el) {
   setPath(it, path, v);
   if (path.endsWith('.do')) normaliseEffect(getPath(it, path.slice(0, -3)));
   if (path === 'kind' && tab === 'statuses') {
-    if (v === 'keep_status') { it.protects ??= ctx.data.statuses.find((s) => s.id !== it.id)?.id; it.per ??= 'turn'; }
+    if (v === 'keep_status') { it.protects ??= ctx.data.statuses.find((s) => s.id !== it.id)?.id; it.per ??= 'gain'; }
     else { delete it.protects; delete it.per; }
   }
   if (path === 'pattern.type') {
